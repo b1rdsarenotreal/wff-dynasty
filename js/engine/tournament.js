@@ -1,11 +1,11 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207123029';
-import { shuffle } from './rng.js?v=20261207123029';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207125921';
+import { shuffle } from './rng.js?v=20261207125921';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
-export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null }) {
+export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null, places = 0, lazy = null, direct = null }) {
   return {
     id,
     type,
@@ -24,9 +24,14 @@ export function makeCompetition({ id, type, name, short, year, confed = null, ho
     koRounds: [],
     koStart: null,
     status: 'scheduled',
+    draw: null,
     placements: [],
     bonus: {},
     qualifiesFor,
+    places, // how many nations qualify onward from this event
+    qualified: null,
+    lazy, // entrants decided just before the draw ('cc' | 'lcq')
+    direct, // nations that skip qualifying (stored on qualifier events)
     seq: 0,
   };
 }
@@ -76,21 +81,161 @@ function byPoints(league) {
   return (a, b) => league.nations[b].points - league.nations[a].points;
 }
 
-export function startCompetition(league, comp) {
-  if (comp.status !== 'scheduled') return;
+// ---------- the draw ----------
+/** A ceremony (pots drawn into groups) applies to multi-group events. */
+export function hasCeremony(comp) {
+  return !comp.format.pools && comp.format.groups > 1;
+}
+/** Draw, format and fixtures can change until the first result is in. */
+export function canEdit(comp) {
+  return comp.type !== 'friendly' && comp.status !== 'done' && !comp.matches.some(m => m.result);
+}
+export function drawComplete(comp) {
+  return !!comp.draw && (!comp.draw.order || comp.draw.revealed >= comp.draw.order.length);
+}
+
+/**
+ * Make the draw: pots by world ranking (host in Pot 1), then each pot is drawn
+ * into the groups one nation per group, keeping confederations apart where possible.
+ * The result is stored in draw order so it can be revealed one nation at a time.
+ */
+export function makeDraw(league, comp) {
   let seeded = comp.entrants.slice().sort(byPoints(league));
   if (comp.host && seeded.includes(comp.host)) seeded = [comp.host, ...seeded.filter(c => c !== comp.host)];
   comp.entrants = seeded;
+  comp.groups = [];
+  comp.matches = [];
+  comp.koRounds = [];
+  comp.koStart = null;
+  comp.seq = 0;
+  if (comp.format.pools) {
+    comp.draw = { kind: 'pools' };
+    return comp.draw;
+  }
+  const G = comp.format.groups;
+  if (G <= 1) {
+    comp.draw = { kind: G === 1 ? 'single' : 'seeded' };
+    return comp.draw;
+  }
+  const pots = [];
+  for (let i = 0; i < seeded.length; i += G) pots.push(seeded.slice(i, i + G));
+  // Confederation limits: at most ceil(members/G) of one confederation per group.
+  const confOf = c => league.nations[c].confed;
+  const counts = {};
+  seeded.forEach(c => (counts[confOf(c)] = (counts[confOf(c)] || 0) + 1));
+  const multiConfed = Object.keys(counts).length > 1;
+  const limit = cf => Math.ceil(counts[cf] / G);
+  const attempt = useLimit => {
+    const groups = Array.from({ length: G }, () => []);
+    const order = [];
+    const place = (potIdx, items) => {
+      if (!items.length) return true;
+      const [code, ...rest] = items;
+      const isHost = code === comp.host && potIdx === 0;
+      const options = isHost ? [0] : shuffle(league, [...Array(G).keys()]);
+      for (const g of options) {
+        if (groups[g].length > potIdx) continue; // already has a nation from this pot
+        if (useLimit && multiConfed && groups[g].filter(x => confOf(x) === confOf(code)).length >= limit(confOf(code))) continue;
+        groups[g].push(code);
+        order.push({ code, pot: potIdx, group: g });
+        if (place(potIdx, rest)) return true;
+        groups[g].pop();
+        order.pop();
+      }
+      return false;
+    };
+    for (let p = 0; p < pots.length; p++) {
+      const potTeams = pots[p].includes(comp.host) ? [comp.host, ...shuffle(league, pots[p].filter(c => c !== comp.host))] : shuffle(league, pots[p]);
+      if (!place(p, potTeams)) return null;
+    }
+    return order;
+  };
+  const order = attempt(true) || attempt(false);
+  comp.draw = { kind: 'pots', pots, order, revealed: 0, separated: multiConfed };
+  comp.groups = Array.from({ length: G }, (_, i) => ({ name: `Group ${LETTERS[i]}`, teams: [] }));
+  return comp.draw;
+}
+
+/** Reveal the next n nations of the draw (all if n is omitted). */
+export function revealDraw(league, comp, n = Infinity) {
+  if (!comp.draw) makeDraw(league, comp);
+  const d = comp.draw;
+  if (d.kind !== 'pots') return finishDraw(league, comp);
+  d.revealed = Math.min(d.order.length, d.revealed + n);
+  comp.groups.forEach(g => (g.teams = []));
+  d.order.slice(0, d.revealed).forEach(o => comp.groups[o.group].teams.push(o.code));
+  if (d.revealed >= d.order.length) finishDraw(league, comp);
+}
+
+/** Move a nation to another group by swapping it with that group's nation from the same pot. */
+export function moveInDraw(league, comp, code, toGroup) {
+  if (!canEdit(comp)) throw new Error('The draw is final: results are already in.');
+  const d = comp.draw;
+  if (!d || d.kind !== 'pots' || d.revealed < d.order.length) throw new Error('Finish the draw first.');
+  const a = d.order.find(o => o.code === code);
+  if (!a || a.group === toGroup) return;
+  const b = d.order.find(o => o.group === toGroup && o.pot === a.pot);
+  if (b) [a.group, b.group] = [b.group, a.group];
+  else {
+    if (comp.groups[toGroup].teams.length >= Math.ceil(comp.entrants.length / comp.groups.length)) throw new Error('That group is full.');
+    a.group = toGroup;
+  }
+  d.revealed = 0;
+  revealDraw(league, comp);
+}
+
+/** Throw away the draw (and any fixtures) so it can be made again. */
+export function resetDraw(comp) {
+  if (!canEdit(comp)) throw new Error('The draw is final: results are already in.');
+  comp.draw = null;
+  comp.groups = [];
+  comp.matches = [];
+  comp.koRounds = [];
+  comp.koStart = null;
+  comp.seeds = null;
+  comp.seq = 0;
+  comp.status = 'scheduled';
+}
+
+/** Change the format before the first result. Resets the draw. */
+export function setFormat(league, comp, patch) {
+  if (!canEdit(comp)) throw new Error('The format is fixed once results are in.');
+  const n = comp.entrants.length;
+  const f = { ...comp.format };
+  if (patch.groups != null && !f.pools) {
+    const g = Math.max(0, Math.floor(+patch.groups));
+    if (g && n && n / g < 3) throw new Error(`${n} nations can't fill ${g} groups (3 or more per group).`);
+    f.groups = g;
+  }
+  if (patch.koSize != null) {
+    const k = +patch.koSize;
+    if (![0, 2, 4, 8, 16].includes(k)) throw new Error('Knockout size must be 0, 2, 4, 8 or 16.');
+    if (n && k > n) throw new Error('The knockout can’t be bigger than the field.');
+    if (!f.groups && k < 2) throw new Error('A knockout-only event needs a bracket.');
+    f.koSize = k;
+  }
+  if (patch.thirdPlace != null) f.thirdPlace = !!patch.thirdPlace;
+  comp.format = f;
+  if (patch.start != null) comp.start = Math.max(1, Math.min(360, Math.round(+patch.start)));
+  if (patch.host !== undefined) comp.host = patch.host || null;
+  if (patch.city) comp.city = patch.city;
+  if (patch.finalsHost) comp.finalsHost = patch.finalsHost;
+  resetDraw(comp);
+}
+
+/** Turn a finished draw into fixtures. */
+function finishDraw(league, comp) {
+  if (comp.status === 'active' && comp.matches.length) {
+    comp.matches = [];
+    comp.koRounds = [];
+    comp.koStart = null;
+    comp.seq = 0;
+  }
   comp.status = 'active';
   if (comp.format.pools) return buildPoolWeeks(league, comp);
   const g = comp.format.groups;
-  if (g > 0) {
-    comp.groups = Array.from({ length: g }, (_, i) => ({ name: `Group ${LETTERS[i]}`, teams: [] }));
-    seeded.forEach((code, i) => {
-      const row = Math.floor(i / g);
-      const col = row % 2 === 0 ? i % g : g - 1 - (i % g); // serpentine
-      comp.groups[col].teams.push(code);
-    });
+  if (g === 1) comp.groups = [{ name: comp.type.endsWith('qual') || comp.type === 'lcq' ? 'Qualifying group' : 'Group A', teams: comp.entrants.slice() }];
+  if (g >= 1) {
     const perGroup = comp.groups.map(gr => roundRobin(gr.teams));
     const maxRounds = Math.max(...perGroup.map(r => r.length));
     for (let r = 0; r < maxRounds; r++) {
@@ -102,11 +247,20 @@ export function startCompetition(league, comp) {
     }
   } else {
     comp.koStart = comp.start;
-    buildBracket(league, comp, seeded.slice(0, comp.format.koSize).map(c => ({ code: c, group: null })));
+    buildBracket(league, comp, comp.entrants.slice(0, comp.format.koSize).map(c => ({ code: c, group: null })));
   }
 }
 
-/** Nations League preliminary round: pool weeks hosted around the world, one combined table. */
+/** Make (or finish) the draw and build fixtures. Called on the opening day at the latest. */
+export function startCompetition(league, comp) {
+  if (comp.status === 'done') return;
+  if (comp.status === 'active' && comp.matches.length) return;
+  if (!comp.draw) makeDraw(league, comp);
+  revealDraw(league, comp);
+}
+
+/** Nations League preliminary round: pool weeks hosted around the world, one combined table.
+ *  Each week's pools are drawn from ranking pots (one pot per pool size), hosts fixed in their pool. */
 function buildPoolWeeks(league, comp) {
   const teams = comp.entrants.slice();
   comp.groups = [{ name: 'Preliminary round', teams: teams.slice() }];
@@ -114,14 +268,21 @@ function buildPoolWeeks(league, comp) {
   const pools = comp.poolHosts[0].length;
   const size = Math.ceil(teams.length / pools);
   let round = 0;
+  comp.weekPools = [];
   for (let w = 0; w < weeks; w++) {
     const hosts = comp.poolHosts[w].filter(h => teams.includes(h));
-    const rest = shuffle(league, teams.filter(t => !hosts.includes(t)));
-    const groups = comp.poolHosts[w].map((h, p) => (teams.includes(h) ? [h] : []));
-    for (const t of rest) {
-      const p = groups.reduce((best, g, i) => (g.length < groups[best].length ? i : best), 0);
-      if (groups[p].length < size) groups[p].push(t);
+    const groups = comp.poolHosts[w].map(h => (teams.includes(h) ? [h] : []));
+    const rest = teams.filter(t => !hosts.includes(t)).sort(byPoints(league));
+    for (let i = 0; i < rest.length; i += pools) {
+      const pot = shuffle(league, rest.slice(i, i + pools));
+      for (const t of pot) {
+        const open = groups.map((g, gi) => gi).filter(gi => groups[gi].length < size);
+        const fewest = Math.min(...open.map(gi => groups[gi].length));
+        const choice = open.filter(gi => groups[gi].length === fewest);
+        groups[choice[Math.floor(choice.length / 2) % choice.length]].push(t);
+      }
     }
+    comp.weekPools.push(groups);
     const rr = groups.map(g => roundRobin(g));
     const nRounds = Math.max(...rr.map(r => r.length));
     for (let r = 0; r < nRounds; r++) {
@@ -129,15 +290,7 @@ function buildPoolWeeks(league, comp) {
         const host = comp.poolHosts[w][p];
         const venue = { code: host, city: league.nations[host]?.city || host };
         (rounds[r] || []).forEach(([away, home]) =>
-          newMatch(comp, {
-            away,
-            home,
-            stage: `Week ${w + 1} · Pool ${LETTERS[p]}`,
-            group: 0,
-            round: round + r + 1,
-            day: comp.start + w * 7 + r,
-            venue,
-          }),
+          newMatch(comp, { away, home, stage: `Week ${w + 1} · Pool ${LETTERS[p]}`, group: 0, round: round + r + 1, day: comp.start + w * 7 + r, venue }),
         );
       });
     }
@@ -325,13 +478,17 @@ function computePlacements(league, comp) {
 
 function finishCompetition(league, comp) {
   comp.placements = computePlacements(league, comp);
+  if (comp.places) comp.qualified = comp.placements.slice(0, comp.places);
   applyBonus(league, comp);
   comp.status = 'done';
   snapshotRankings(league, `${comp.year} ${comp.short}`);
   const champ = league.nations[comp.placements[0]];
   const final = comp.matches.find(m => m.stage === 'Final');
   const score = final ? ` (${Math.max(final.result.away, final.result.home)}–${Math.min(final.result.away, final.result.home)} over ${league.nations[loserOf(final)].name})` : '';
-  league.log.unshift({ year: comp.year, day: final?.day || comp.start, kind: comp.type, comp: comp.id, text: `${champ.name} win the ${comp.name}${score}` });
+  const text = comp.places && comp.type !== 'confed'
+    ? `${comp.qualified.map(c => league.nations[c].name).join(', ')} qualif${comp.qualified.length === 1 ? 'ies' : 'y'} from the ${comp.name}`
+    : `${champ.name} win the ${comp.name}${score}`;
+  league.log.unshift({ year: comp.year, day: final?.day || comp.start, kind: comp.type, comp: comp.id, text });
 }
 
 function progress(league, comp) {

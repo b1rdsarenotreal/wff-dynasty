@@ -1,5 +1,5 @@
 // Derived history: season summaries, head-to-head, titles and the record book.
-import { winnerOf } from './tournament.js?v=20261207123029';
+import { winnerOf } from './tournament.js?v=20261207125921';
 
 const PLACE_TEXT = ['Champion', 'Runner-up', 'Third', 'Fourth'];
 
@@ -34,6 +34,7 @@ export function record(games, code) {
 export function finishText(comp, code) {
   const i = comp.placements.indexOf(code);
   if (i < 0) return '';
+  if (comp.places && comp.type !== 'confed') return comp.qualified?.includes(code) ? 'Qualified' : comp.koRounds.flat().some(id => { const m = comp.matches.find(x => x.id === id); return m.away === code || m.home === code; }) ? 'Knockout' : 'Eliminated';
   if (i < 4 && comp.koRounds.length) return PLACE_TEXT[i];
   if (comp.koRounds.length) {
     const inKO = comp.koRounds.flat().some(id => {
@@ -89,7 +90,7 @@ export function headToHead(league, code) {
 export function titles(league) {
   const t = {};
   for (const c of league.competitions) {
-    if (c.status !== 'done' || c.type === 'friendly') continue;
+    if (c.status !== 'done' || !TITLE_TYPES.includes(c.type)) continue;
     const code = c.placements[0];
     t[code] = t[code] || { code, olympics: 0, worldcup: 0, nationsleague: 0, confed: 0, challenger: 0, medals: [0, 0, 0] };
     t[code][c.type]++;
@@ -171,7 +172,11 @@ export const FAMILIES = [
   { key: 'nationsleague', name: 'WFF Nations League', short: 'Nations League', every: 'Every year' },
   { key: 'confed', name: 'Confederation Championships', short: 'Confed Championships', every: 'Every odd year' },
   { key: 'challenger', name: 'WFF Challenger Cup', short: 'Challenger Cup', every: 'Every year' },
+  { key: 'lcq', name: 'Last-Chance Qualifier', short: 'Last-Chance Qualifier', every: 'Odd years, after the confederation championships', qual: true },
+  { key: 'confedqual', name: 'Confederation Championship Qualifiers', short: 'Confed Qualifiers', every: 'Even years, for the next year’s championships', qual: true },
+  { key: 'ccqual', name: 'Challenger Cup Qualifiers', short: 'Challenger Cup Qualifiers', every: 'Every spring', qual: true },
 ];
+const TITLE_TYPES = ['olympics', 'worldcup', 'nationsleague', 'confed', 'challenger'];
 
 /** Ranking position at every release (snapshot). */
 export function rankAt(snap, code) {
@@ -219,7 +224,7 @@ export function tournamentRecord(league, code) {
 /** Current holder of each title (confed titles per confederation). */
 export function titleHolders(league) {
   const out = [];
-  for (const f of FAMILIES) {
+  for (const f of FAMILIES.filter(x => !x.qual)) {
     if (f.key === 'confed') {
       for (const cf of league.confeds) {
         const c = league.competitions.filter(x => x.type === 'confed' && x.confed === cf.id && x.status === 'done').pop();

@@ -32,6 +32,20 @@ with sync_playwright() as p:
     pg.goto(URL)
     pg.wait_for_selector(".feature")
     shot(pg, "01-overview", False)
+    # Draw ceremony for the first event (a spring Challenger Cup qualifier)
+    go(pg, "c-2021-CCQ-PA"); pg.click(".tabs >> text=Draw")
+    pg.wait_for_selector(".pots")
+    pg.click("text=Draw next nation"); pg.wait_for_selector(".draw-last")
+    pg.click("text=Draw next nation")
+    shot(pg, "00-draw-live", False)
+    pg.click("text=Complete the draw"); pg.wait_for_selector(".dg-slot select")
+    moved = pg.locator(".dg").nth(0).locator(".dg-slot").nth(1).locator(".team-link").inner_text()
+    pg.locator(".dg").nth(0).locator(".dg-slot").nth(1).locator("select").select_option("1")
+    pg.wait_for_timeout(200)
+    assert moved in pg.locator(".dg").nth(1).inner_text(), "moved nation is in the other group"
+    shot(pg, "00b-draw-done")
+    pg.click(".tabs >> text=Format"); pg.wait_for_selector("#fm-ko")
+    shot(pg, "00c-format", False)
     # Play the first match day from the masthead clock, then enter a line score
     pg.click(".clock >> text=Day ▸")
     go(pg, "matches"); pg.wait_for_selector(".mr")
@@ -63,7 +77,7 @@ with sync_playwright() as p:
                     ("08-ranking", "ranking"), ("09-members", "members"), ("10-nation", "nation-USA"),
                     ("11-nation-record", "nation-USA-record"), ("12-nation-h2h", "nation-USA-h2h"), ("13-confeds", "confeds"),
                     ("14-confed", "confed-EU"), ("15-honours", "honours"), ("16-records", "records"), ("17-office", "office"),
-                    ("18-family", "family-confed"), ("19-nation-edit", "nation-TPE-edit"), ("20-nation-matches", "nation-JPN-matches")]:
+                    ("18-family", "family-confed"), ("18b-lcq", "c-2021-LCQ"), ("18c-quals", "competitions"), ("19-nation-edit", "nation-TPE-edit"), ("20-nation-matches", "nation-JPN-matches")]:
         go(pg, h)
         shot(pg, name)
     # Competition hub tabs
@@ -84,6 +98,13 @@ with sync_playwright() as p:
     pg.wait_for_selector(".feature >> text=2022 WFF Nations League")
     assert "World Cup 2022" in pg.inner_text("#app"), "road to the World Cup shown"
     shot(pg, "23-overview-2022", False)
+    # Change the World Cup format before its draw: 2 groups of 8, top 4 to semifinals
+    go(pg, "c-2022-WC"); pg.click(".tabs >> text=Format")
+    pg.select_option("#fm-groups", "2"); pg.select_option("#fm-ko", "4"); pg.click("text=Save format")
+    pg.wait_for_selector(".pots")
+    assert pg.locator(".pot").count() == 8, "8 pots of 2 for 2 groups"
+    pg.click("text=Complete the draw"); pg.wait_for_selector(".draw-groups")
+    go(pg, "home")
     pg.click(".clock >> text=Season ⏭")
     go(pg, "c-2022-WC"); pg.wait_for_selector(".champion")
     shot(pg, "24-worldcup")

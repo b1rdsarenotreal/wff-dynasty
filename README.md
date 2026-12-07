@@ -33,6 +33,20 @@ There are 80 nations, each with Batting, Pitching, Fielding and Potential rating
 
 You can also schedule **friendlies** between any two nations.
 
+## Qualifying
+
+| When | Event | What's at stake |
+|------|-------|-----------------|
+| Every spring (~Apr 10) | **Challenger Cup Qualifiers**, one per confederation | 1 Challenger Cup place each; the best-ranked nations outside the Nations League go straight in |
+| Even years (~Sep 12) | **Confederation Championship Qualifiers** | The top 12 in each confederation go straight into next year's championship; the rest play groups for the last 4 places (confederations with 16 or fewer members don't need qualifiers) |
+| Odd years (~Sep 7) | **Last-Chance Qualifier** | The best nations not yet qualified from each confederation championship (2 each, 8 in all) play for the World Cup or Olympic places not given to a confederation. With default settings that is 1 World Cup place and 1 Olympic place (Europe's direct Olympic places drop from 2 to 1) |
+
+## Draws and formats
+
+- Group draws use **pots by world ranking** (the host heads Pot 1). One nation from each pot goes into each group, and nations from the same confederation are kept apart where possible. The Nations League's weekly pools are drawn from ranking pots too.
+- Each competition's **Draw** tab lets you draw one nation at a time (or a pot, or everything), start over, or, once the draw is complete, move a nation to another group, which swaps it with that group's nation from the same pot. A draw you don't run yourself is made automatically on opening day.
+- The **Format** tab changes the number of groups, knockout size, bronze game, opening day and host. Saving clears the draw so it is made again. Draw and format lock once the first result is in.
+
 ## World ranking
 
 An Elo-style "SUM" formula like FIFA's and FIVB's:

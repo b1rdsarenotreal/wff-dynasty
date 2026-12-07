@@ -216,11 +216,12 @@ export const DEFAULT_SETTINGS = {
   nationsLeagueSize: 12,
   challengerSize: 8,
   confedMaxEntrants: 16,
+  confedDirect: 12, // top-ranked members go straight into their championship; the rest qualify
   worldCupSize: 16,
   olympicsSize: 8,
   // Qualification slots (host gets an extra automatic slot; leftovers go to best-ranked wildcards)
   worldCupSlots: { PA: 5, EU: 4, AO: 4, AF: 1 },
-  olympicSlots: { PA: 2, EU: 2, AO: 2, AF: 1 },
+  olympicSlots: { PA: 2, EU: 1, AO: 2, AF: 1 }, // + host + 1 Last-Chance Qualifier place
   // Ranking formula (Elo-style, like FIFA SUM / FIVB)
   rankingDivisor: 600,
   noLossInKnockouts: true, // FIFA rule: KO losers in final tournaments don't lose points
@@ -231,6 +232,9 @@ export const DEFAULT_SETTINGS = {
     confed: { group: 20, ko: 25 },
     worldcup: { group: 35, ko: 40 },
     olympics: { group: 40, ko: 45 },
+    confedqual: { group: 10, ko: 10 },
+    ccqual: { group: 8, ko: 8 },
+    lcq: { group: 25, ko: 30 },
   },
   // Bonus points by final placement (index 0 = champion)
   bonus: {
@@ -240,6 +244,9 @@ export const DEFAULT_SETTINGS = {
     nationsleague: [25, 18, 12, 8],
     challenger: [10, 5],
     friendly: [],
+    confedqual: [],
+    ccqual: [],
+    lcq: [],
   },
   managed: [], // nations whose games stop bulk-sims for manual entry
   pauseOnManaged: true,

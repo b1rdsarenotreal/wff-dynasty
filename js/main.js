@@ -1,14 +1,14 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue,
-} from './engine/league.js?v=20261207123029';
-import { recordResult, clearResult, isLocked } from './engine/tournament.js?v=20261207123029';
-import { manualResult } from './engine/sim.js?v=20261207123029';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207123029';
-import { playedGames, teamView } from './engine/records.js?v=20261207123029';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207123029';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207123029';
-import * as P from './pages.js?v=20261207123029';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
+} from './engine/league.js?v=20261207125921';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207125921';
+import { manualResult } from './engine/sim.js?v=20261207125921';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207125921';
+import { playedGames, teamView } from './engine/records.js?v=20261207125921';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207125921';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207125921';
+import * as P from './pages.js?v=20261207125921';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -284,6 +284,73 @@ const actions = {
     S.compTab = el.dataset.tab;
     render();
   },
+  'goto-draw'(el) {
+    S.compTab = 'draw';
+    const h = '#c-' + el.dataset.comp;
+    lastRoute = h.slice(1);
+    if (location.hash === h) render();
+    else location.hash = h;
+  },
+  'make-draw'(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    resolveEntrants(L, c);
+    makeDraw(L, c);
+    commit();
+  },
+  'draw-next'(el) {
+    revealDraw(L, findCompetition(L, el.dataset.comp), 1);
+    commit();
+  },
+  'draw-pot'(el) {
+    revealDraw(L, findCompetition(L, el.dataset.comp), +el.dataset.n);
+    commit();
+  },
+  'draw-all'(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    revealDraw(L, c);
+    toast(`Draw complete: ${c.matches.length} fixtures published.`);
+    commit();
+  },
+  redraw(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    try {
+      resetDraw(c);
+      makeDraw(L, c);
+      toast('The draw starts again.');
+      commit();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  },
+  'save-format'(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    const v = id => document.getElementById(id);
+    const dt = v('fm-start')?.value;
+    const patch = {
+      koSize: v('fm-ko')?.value,
+      thirdPlace: v('fm-third')?.checked,
+      start: dt ? Math.round((Date.parse(dt) - Date.UTC(c.year, 0, 0)) / 86400000) : null,
+    };
+    if (v('fm-groups')) patch.groups = v('fm-groups').value;
+    if (v('fm-host')) {
+      patch.host = v('fm-host').value || null;
+      patch.city = v('fm-city').value.trim() || (patch.host ? N(patch.host).city : null);
+      if (patch.host && patch.host !== c.host && v('fm-city').value.trim() === (c.city || '')) patch.city = N(patch.host).city;
+    }
+    if (v('fm-finals')) patch.finalsHost = v('fm-finals').value;
+    try {
+      setFormat(L, c, patch);
+      if (entrantsReady(L, c)) {
+        resolveEntrants(L, c);
+        if (c.entrants.length >= 2) makeDraw(L, c);
+      }
+      toast('Format saved. The draw is ready to be made again.');
+      S.compTab = 'draw';
+      commit();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  },
   'friendly-form'() {
     openFriendly();
   },
@@ -425,6 +492,18 @@ const actions = {
 };
 
 const changeActions = {
+  'move-draw'(el) {
+    if (el.value === '') return;
+    const c = findCompetition(L, el.dataset.comp);
+    try {
+      moveInDraw(L, c, el.dataset.code, +el.value);
+      toast(`${N(el.dataset.code).name} moved to ${c.groups[+el.value].name}.`);
+      commit();
+    } catch (e) {
+      toast(e.message, 'error');
+      render();
+    }
+  },
   'view-year'(el) {
     S.viewYear = +el.value;
     S.day = null;

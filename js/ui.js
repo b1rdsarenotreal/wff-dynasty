@@ -1,8 +1,8 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207123029';
-import { rankingTable } from './engine/rankings.js?v=20261207123029';
-import { winnerOf } from './engine/tournament.js?v=20261207123029';
-import { FLAGS } from './flags.js?v=20261207123029';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207125921';
+import { rankingTable } from './engine/rankings.js?v=20261207125921';
+import { winnerOf } from './engine/tournament.js?v=20261207125921';
+import { FLAGS } from './flags.js?v=20261207125921';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -10,9 +10,11 @@ export const signed = (x, d = 2) => (x > 0 ? '+' : x < 0 ? '−' : '±') + fmt(M
 
 export const EVENT_COLORS = {
   olympics: '#b8860b', worldcup: '#6a1b9a', nationsleague: '#1e5bd8', challenger: '#0f8a7a', confed: '#c4452a', friendly: '#6b6f86',
+  lcq: '#8e3b8e', confedqual: '#a3553a', ccqual: '#3d7f75',
 };
 export const EVENT_LABEL = {
   olympics: 'Olympics', worldcup: 'World Cup', nationsleague: 'Nations League', challenger: 'Challenger Cup', confed: 'Confed', friendly: 'Friendly',
+  lcq: 'Last-Chance Q', confedqual: 'Confed Qualifier', ccqual: 'CC Qualifier',
 };
 const CONFED_COLORS = { PA: '#c4452a', EU: '#2a5bd7', AO: '#c98a00', AF: '#1f8f4e' };
 export function confedColor(id) {
@@ -104,11 +106,17 @@ export function confBadge(id, { link = true } = {}) {
   return link ? `<a class="cbadge" ${style} href="#confed-${esc(id)}">${label}</a>` : `<span class="cbadge" ${style}>${label}</span>`;
 }
 
+const cfShort = comp => L.confeds.find(c => c.id === comp.confed)?.short || comp.confed || '';
 export function compLabel(comp) {
-  return comp.type === 'confed' ? (L.confeds.find(c => c.id === comp.confed)?.short || 'Confed') + ' Championship' : EVENT_LABEL[comp.type];
+  if (comp.type === 'confed') return `${cfShort(comp)} Championship`;
+  if (comp.type === 'confedqual') return `${cfShort(comp)} Championship qualifying`;
+  if (comp.type === 'ccqual') return `Challenger Cup qualifying · ${cfShort(comp)}`;
+  if (comp.type === 'lcq') return 'Last-Chance Qualifier';
+  return EVENT_LABEL[comp.type];
 }
 export function eventBadge(comp) {
-  return `<span class="ev-badge" style="--ec:${EVENT_COLORS[comp.type]}">${esc(comp.type === 'confed' ? (L.confeds.find(c => c.id === comp.confed)?.short || 'Confed') : EVENT_LABEL[comp.type])}</span>`;
+  const label = comp.type === 'confed' ? cfShort(comp) : comp.type === 'confedqual' ? `${cfShort(comp)} Qual.` : comp.type === 'ccqual' ? `CC Qual. ${cfShort(comp)}` : EVENT_LABEL[comp.type];
+  return `<span class="ev-badge" style="--ec:${EVENT_COLORS[comp.type]}">${esc(label)}</span>`;
 }
 export function statusBadge(c) {
   return `<span class="badge ${c.status === 'active' ? 'live' : c.status === 'done' ? 'done' : ''}">${{ scheduled: 'Upcoming', active: 'Live', done: 'Complete' }[c.status]}</span>`;
@@ -163,7 +171,7 @@ export function bracket(comp) {
   for (let n = size; n >= 2; n /= 2) planned.push(n);
   const col = (ms, n, i) => {
     const day = comp.koStart + i;
-    const name = n === 2 ? 'Medal games' : n === 4 ? 'Semifinals' : n === 8 ? 'Quarterfinals' : `Round of ${n}`;
+    const name = n === 2 ? (comp.places && comp.type !== 'confed' ? 'Final' : 'Medal games') : n === 4 ? 'Semifinals' : n === 8 ? 'Quarterfinals' : `Round of ${n}`;
     const games = ms
       ? ms.map(m => bgame(comp, m)).join('')
       : Array.from({ length: n / 2 }, () => '<div class="bgame tbd"><div class="bg-head"><span>To be decided</span></div><div class="bg-row"><span class="muted">—</span></div><div class="bg-row"><span class="muted">—</span></div></div>').join('');
@@ -175,7 +183,8 @@ export function bracket(comp) {
 function bgame(comp, m) {
   const r = m.result;
   const w = r ? winnerOf(m) : null;
-  const medal = m.stage === 'Final' ? ['🥇', '🥈'] : m.stage === 'Third place' ? ['🥉', ''] : null;
+  const qual = comp.places && comp.type !== 'confed';
+  const medal = qual ? null : m.stage === 'Final' ? ['🥇', '🥈'] : m.stage === 'Third place' ? ['🥉', ''] : null;
   const row = code => {
     const isW = w === code;
     const runs = r ? (code === m.away ? r.away : r.home) : '';
@@ -184,7 +193,7 @@ function bgame(comp, m) {
     return `<div class="bg-row ${isW ? 'won' : r ? 'lost' : ''}">
       <span class="team">${flag(code, 24)}${seed ? `<span class="seed">${seed}</span>` : ''}<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${md ? ` <span>${md}</span>` : ''}</span><span class="bg-r">${runs}</span></div>`;
   };
-  return `<div class="bgame ${m.stage === 'Final' ? 'final' : ''}" data-act="box" data-id="${m.id}"><div class="bg-head"><span>${esc(m.stage === 'Final' ? 'Gold medal game' : m.stage === 'Third place' ? 'Bronze medal game' : m.stage)}</span><span>${r ? statusText(r) : dayLabel(comp.year, m.day, { weekday: false })}</span></div>${row(m.away)}${row(m.home)}</div>`;
+  return `<div class="bgame ${m.stage === 'Final' ? 'final' : ''}" data-act="box" data-id="${m.id}"><div class="bg-head"><span>${esc(qual ? m.stage : m.stage === 'Final' ? 'Gold medal game' : m.stage === 'Third place' ? 'Bronze medal game' : m.stage)}</span><span>${r ? statusText(r) : dayLabel(comp.year, m.day, { weekday: false })}</span></div>${row(m.away)}${row(m.home)}</div>`;
 }
 
 // ---------- strength bars ----------
@@ -224,22 +233,26 @@ export function rankChart(series, labels, { maxRank = null, w = 900, h = 240 } =
 
 // ---------- trophy ----------
 export function trophy(type, size = 44) {
+  if (['lcq', 'confedqual', 'ccqual'].includes(type)) {
+    const q = EVENT_COLORS[type];
+    return `<svg class="trophy" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 6v38" stroke="${q}" stroke-width="3.5" stroke-linecap="round"/><path d="M13 8h24l-6 8 6 8H13z" fill="${q}"/><path d="M17 12l3 3 6-6" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
   const c = { olympics: '#d4a017', worldcup: '#c9a227', nationsleague: '#8fa6c0', challenger: '#b87333', confed: '#b9c2cc' }[type] || '#c9a227';
   return `<svg class="trophy" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6h20v10c0 7-4.5 12-10 12S14 23 14 16z" fill="${c}"/><path d="M14 9H7c0 7 3 11 8 11M34 9h7c0 7-3 11-8 11" fill="none" stroke="${c}" stroke-width="3"/><rect x="21" y="27" width="6" height="8" fill="${c}"/><rect x="14" y="35" width="20" height="6" rx="1.5" fill="${c}"/><path d="M18 9h3v9c0 2 1 4 3 5-4-1-6-4-6-8z" fill="#fff" opacity=".35"/></svg>`;
 }
 
 // ---------- calendar timeline ----------
 export function timeline(year, comps, today) {
-  const from = 121, to = 244; // May 1 – Aug 31
+  const from = 60, to = 304; // Mar 1 – Oct 31
   const span = to - from;
   const pos = d => Math.max(0, Math.min(100, ((d - from) / span) * 100));
-  const months = [['May', 121], ['Jun', 152], ['Jul', 182], ['Aug', 213]];
+  const months = [['Mar', 60], ['Apr', 91], ['May', 121], ['Jun', 152], ['Jul', 182], ['Aug', 213], ['Sep', 244], ['Oct', 274]];
   const rows = comps.map(c => {
     const days = c.matches.map(m => m.day);
     const a = days.length ? Math.min(...days) : c.start;
     let b = days.length ? Math.max(...days) : c.start;
     if (c.status !== 'done') b = Math.max(b, c.type === 'nationsleague' ? c.start + 30 : c.start + (c.format.groups ? 3 + Math.log2(c.format.koSize || 2) : Math.log2(c.format.koSize || 2) - 1));
-    return `<div class="tl-row"><a class="tl-name" href="#c-${c.id}">${esc(c.short)}</a><div class="tl-track"><a class="tl-bar ${c.status}" href="#c-${c.id}" style="left:${pos(a)}%;width:${Math.max(2, pos(b + 1) - pos(a))}%;--ec:${EVENT_COLORS[c.type]}" title="${esc(c.name)}">${c.host ? flag(c.host, 16) : ''}<span>${esc(c.host ? c.city : c.type === 'nationsleague' ? 'Pool weeks + Finals' : '')}</span></a></div></div>`;
+    return `<div class="tl-row"><a class="tl-name" href="#c-${c.id}">${esc(c.type === 'ccqual' ? 'CC Qual. ' + cfShort(c) : c.short)}</a><div class="tl-track"><a class="tl-bar ${c.status}" href="#c-${c.id}" style="left:${pos(a)}%;width:${Math.max(2, pos(b + 1) - pos(a))}%;--ec:${EVENT_COLORS[c.type]}" title="${esc(c.name)}">${c.host ? flag(c.host, 16) : ''}<span>${esc(c.host ? c.city : c.type === 'nationsleague' ? 'Pool weeks + Finals' : '')}</span></a></div></div>`;
   }).join('');
   const now = today != null && today >= from && today <= to ? `<span class="tl-now" style="left:${pos(today)}%"><b>${dayLabel(year, today, { weekday: false })}</b></span>` : '';
   return `<div class="timeline"><div class="tl-row tl-head"><span></span><div class="tl-track">${months.map(([m, d]) => `<span class="tl-month" style="left:${pos(d)}%">${m}</span>`).join('')}${now}</div></div>${rows}</div>`;

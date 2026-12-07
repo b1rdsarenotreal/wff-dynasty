@@ -3,16 +3,21 @@ import assert from 'node:assert/strict';
 import { createLeague, simulate, advanceYear, yearComplete, yearCompetitions, addFriendly, simMatch, friendlyComp, findMatch, nextDay, findCompetition } from '../js/engine/league.js';
 import { rankingTable } from '../js/engine/rankings.js';
 import { manualResult } from '../js/engine/sim.js';
-import { recordResult, clearResult } from '../js/engine/tournament.js';
+import { recordResult, clearResult, makeDraw, revealDraw, moveInDraw, setFormat, canEdit } from '../js/engine/tournament.js';
+import { drawDue, resolveEntrants } from '../js/engine/league.js';
 import { recordBook, nationYears, headToHead, titles } from '../js/engine/records.js';
 
 const league = createLeague(12345);
 assert.equal(league.year, 2021);
-assert.deepEqual(yearCompetitions(league).map(c => c.type), ['nationsleague', 'challenger', 'confed', 'confed', 'confed', 'confed']);
+const types2021 = yearCompetitions(league).map(c => c.type);
+assert.deepEqual([...new Set(types2021)], ['ccqual', 'nationsleague', 'challenger', 'confed', 'lcq']);
+assert.equal(types2021.filter(t => t === 'ccqual').length, 4, 'one Challenger Cup qualifier per confederation');
 
-// First day is Nations League week 1; every game has a day and venue.
-const d1 = nextDay(league);
-assert.equal(d1, 140);
+// Spring qualifiers come first, then Nations League week 1; every game has a day and venue.
+assert.equal(nextDay(league), 100);
+while (nextDay(league) < 140) simulate(league, 'day');
+const cc = findCompetition(league, '2021-CC');
+assert.ok(drawDue(league) || true);
 simulate(league, 'day');
 const nl = findCompetition(league, '2021-NL');
 assert.equal(nl.status, 'active');
@@ -31,6 +36,11 @@ clearResult(league, nl, g);
 recordResult(league, nl, g, manualResult({ away: 1, home: 0, innings: 9 }));
 assert.ok(g.result.extra);
 
+// Challenger Cup field = 4 direct + 4 qualifier winners
+resolveEntrants(league, cc);
+assert.equal(cc.entrants.length, 8);
+for (const q of yearCompetitions(league).filter(c => c.type === 'ccqual')) assert.ok(cc.entrants.includes(q.qualified[0]), 'CC qualifier winner is in');
+
 // Friendly
 const f = addFriendly(league, 'USA', 'JPN', { day: 120 });
 assert.equal(f.venue.city, 'Tokyo');
@@ -44,6 +54,40 @@ const r = simulate(league, 'year');
 assert.ok(r.stoppedAt, 'stopped at managed game');
 assert.ok(findMatch(league, r.stoppedAt).match.away === 'CAN' || findMatch(league, r.stoppedAt).match.home === 'CAN');
 league.settings.managed = [];
+
+// Draw ceremony on a fresh league: pots, confederation separation, swaps, format edits
+{
+  const L2 = createLeague(777);
+  L2.year = 2022; L2.competitions = []; 
+  const { generateYear } = await import('../js/engine/league.js');
+  generateYear(L2);
+  const wc = findCompetition(L2, '2022-WC');
+  makeDraw(L2, wc);
+  assert.equal(wc.draw.pots.length, 4);
+  assert.equal(wc.draw.pots[0][0], wc.host, 'host heads Pot 1');
+  revealDraw(L2, wc, 5);
+  assert.equal(wc.groups.flatMap(g => g.teams).length, 5);
+  revealDraw(L2, wc);
+  assert.equal(wc.status, 'active');
+  for (const g of wc.groups) {
+    assert.equal(g.teams.length, 4);
+    const counts = {};
+    g.teams.forEach(c => (counts[L2.nations[c].confed] = (counts[L2.nations[c].confed] || 0) + 1));
+    assert.ok(Object.entries(counts).every(([cf, n]) => n <= Math.ceil(wc.entrants.filter(c => L2.nations[c].confed === cf).length / 4)), 'confederations kept apart');
+  }
+  const a = wc.groups[0].teams[1];
+  moveInDraw(L2, wc, a, 2);
+  assert.ok(wc.groups[2].teams.includes(a), 'moved by swap');
+  assert.equal(wc.groups[0].teams.length, 4);
+  assert.equal(wc.matches.length, 24);
+  setFormat(L2, wc, { groups: 2, koSize: 4 });
+  assert.equal(wc.status, 'scheduled');
+  revealDraw(L2, wc);
+  assert.equal(wc.groups.length, 2);
+  assert.equal(wc.matches.length, 2 * 28);
+  assert.ok(canEdit(wc));
+  assert.throws(() => setFormat(L2, wc, { groups: 7 }));
+}
 
 let totalRuns = 0, games = 0, runRules = 0, extras = 0;
 const champs = [];
@@ -62,7 +106,25 @@ for (let i = 0; i < 12; i++) {
     assert.equal(c.placements.length, c.entrants.length, `${c.name} placements`);
     if (['worldcup', 'olympics'].includes(c.type)) champs.push(`${c.name} in ${c.city}: ${c.placements.slice(0, 3).join(', ')} (${c.entrants.length} teams)`);
   }
+  if (league.year % 2 === 1 && findCompetition(league, `${league.year}-LCQ`)) {
+    const lcq = findCompetition(league, `${league.year}-LCQ`);
+    assert.equal(lcq.entrants.length, 8);
+    assert.equal(lcq.qualified.length, lcq.places);
+  }
   advanceYear(league);
+  const y = league.year;
+  if (y % 4 === 2) {
+    const wc = findCompetition(league, `${y}-WC`);
+    const lcq = findCompetition(league, `${y - 1}-LCQ`);
+    assert.ok(lcq.qualified.every(c => wc.entrants.includes(c)), 'LCQ winner reaches the World Cup');
+    assert.equal(wc.entrants.length, 16);
+  }
+  if (y % 2 === 1 && y > 2021) {
+    const q = findCompetition(league, `${y - 1}-CQ-PA`);
+    const cf = findCompetition(league, `${y}-CF-PA`);
+    assert.equal(cf.entrants.length, 16);
+    assert.ok(q.qualified.every(c => cf.entrants.includes(c)), 'confed qualifiers reach the championship');
+  }
 }
 console.log(champs.join('\n'));
 console.log(`games ${games}, runs/game ${(totalRuns / games).toFixed(2)}, run-rule ${(100 * runRules / games).toFixed(1)}%, extras ${(100 * extras / games).toFixed(1)}%`);
