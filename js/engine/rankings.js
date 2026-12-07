@@ -23,7 +23,7 @@ export function initialPoints(overall) {
 
 export function importanceFor(league, comp, match) {
   const imp = league.settings.importance[comp.type] || { group: 10, ko: 10 };
-  return match.ko ? imp.ko : imp.group;
+  return match.ko && !match.classif ? imp.ko : imp.group; // classification games count like group games
 }
 
 const FINAL_TOURNAMENTS = new Set(['worldcup', 'olympics', 'confed', 'nationsleague']);
@@ -43,7 +43,7 @@ export function applyMatchPoints(league, comp, match) {
   const We = expected(A.points, H.points, div);
   let dA = I * (Wa - We);
   let dH = -dA;
-  if (match.ko && league.settings.noLossInKnockouts && FINAL_TOURNAMENTS.has(comp.type)) {
+  if (match.ko && !match.classif && league.settings.noLossInKnockouts && FINAL_TOURNAMENTS.has(comp.type)) {
     if (!awayWon && dA < 0) dA = 0;
     if (awayWon && dH < 0) dH = 0;
   }

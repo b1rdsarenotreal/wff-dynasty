@@ -1,7 +1,7 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207135138';
-import { shuffle } from './rng.js?v=20261207135138';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207144154';
+import { shuffle } from './rng.js?v=20261207144154';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -200,6 +200,7 @@ export function resetDraw(comp) {
   comp.koStart = null;
   comp.seeds = null;
   comp.weekPools = null;
+  comp.classTracks = null;
   comp.seq = 0;
   comp.status = 'scheduled';
 }
@@ -222,6 +223,8 @@ export function setFormat(league, comp, patch) {
     f.koSize = k;
   }
   if (patch.thirdPlace != null) f.thirdPlace = !!patch.thirdPlace;
+  if (patch.groupHosts != null) f.groupHosts = !!patch.groupHosts;
+  if (patch.classification != null) f.classification = !!patch.classification;
   comp.format = f;
   if (patch.start != null) comp.start = Math.max(1, Math.min(360, Math.round(+patch.start)));
   if (patch.host !== undefined) comp.host = patch.host || null;
@@ -245,10 +248,15 @@ function finishDraw(league, comp) {
   if (g >= 1) {
     const perGroup = comp.groups.map(gr => roundRobin(gr.teams));
     const maxRounds = Math.max(...perGroup.map(r => r.length));
+    // Group-only qualifiers: each group is hosted by its top-ranked nation.
+    if (comp.format.groupHosts) {
+      comp.groupHosts = comp.groups.map(gr => gr.teams.slice().sort(byPoints(league))[0]);
+    } else comp.groupHosts = null;
+    const groupVenue = gi => (comp.groupHosts ? { code: comp.groupHosts[gi], city: league.nations[comp.groupHosts[gi]].city } : null);
     for (let r = 0; r < maxRounds; r++) {
       perGroup.forEach((rounds, gi) => {
         (rounds[r] || []).forEach(([away, home]) =>
-          newMatch(comp, { away, home, stage: comp.groups[gi].name, group: gi, round: r + 1, day: comp.start + r }),
+          newMatch(comp, { away, home, stage: comp.groups[gi].name, group: gi, round: r + 1, day: comp.start + r, venue: groupVenue(gi) }),
         );
       });
     }
@@ -266,6 +274,24 @@ export function startCompetition(league, comp) {
   revealDraw(league, comp);
 }
 
+/** Days after the opening day that each Nations League week starts: every week is
+ *  followed by at least 5 clear days for travel before the next. */
+export const NL_TRAVEL_DAYS = 5;
+export function poolWeekOffsets(n) {
+  const rounds = n >= 8 && n % 4 === 0 ? [n / 2 - 1, n / 4, n / 4] : (() => {
+    const total = n % 2 ? n : n - 1;
+    const per = Math.ceil(total / 3);
+    return [per, per, total - 2 * per];
+  })();
+  const out = [];
+  let d = 0;
+  rounds.forEach((r, i) => {
+    out.push(d);
+    d += r + NL_TRAVEL_DAYS;
+  });
+  return { offsets: out, finals: Math.max(28, d) , rounds };
+}
+
 /** Nations League preliminary round: a single round robin (everyone plays everyone once)
  *  spread over three pool weeks hosted around the world.
  *  Week 1: two pools (X, Y) drawn from ranking pots play within their pool.
@@ -280,11 +306,13 @@ function buildPoolWeeks(league, comp) {
     return { code: host, city: league.nations[host]?.city || host };
   };
   let round = 0;
+  const { offsets } = poolWeekOffsets(n);
+  comp.weekStarts = offsets.map(o => comp.start + o);
   const addRound = (pairs, w, r, poolOf) => {
     pairs.forEach(([a, b], k) => {
       const p = poolOf(a);
       const [away, home] = (r + k) % 2 ? [a, b] : [b, a];
-      newMatch(comp, { away, home, stage: `Week ${w + 1} · Pool ${'AB'[p]}`, group: 0, round: round + 1, day: comp.start + w * 7 + r, venue: venueOf(w, p) });
+      newMatch(comp, { away, home, stage: `Week ${w + 1} · Pool ${'AB'[p]}`, group: 0, round: round + 1, day: comp.start + offsets[w] + r, venue: venueOf(w, p) });
     });
     round++;
   };
@@ -422,6 +450,11 @@ function buildBracket(league, comp, seeds) {
     comp.koStart = comp.format.koStartOffset != null ? comp.start + comp.format.koStartOffset : lastDay + 2;
   }
   comp.seeds = seeds.map(s => s.code);
+  // How each nation reached the knockout: group and place (A1, B2…), or table place in a single group.
+  comp.seedTags = {};
+  seeds.forEach((s, i) => {
+    comp.seedTags[s.code] = s.pos == null ? String(i + 1) : comp.groups.length > 1 ? `${LETTERS[s.group]}${s.pos}` : ordinalShort(s.pos);
+  });
   const round = currentMaxRound(comp) + 1;
   const label = koLabel(n);
   const venue = comp.finalsHost ? { code: comp.finalsHost, city: league.nations[comp.finalsHost]?.city } : null;
@@ -429,6 +462,11 @@ function buildBracket(league, comp, seeds) {
     newMatch(comp, { away: lo.code, home: hi.code, stage: label, round, ko: true, day: comp.koStart, venue }).id,
   );
   comp.koRounds.push(ids);
+}
+
+function ordinalShort(n) {
+  const v = n % 100;
+  return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th');
 }
 
 function koAdvancers(league, comp) {
@@ -452,7 +490,7 @@ function koAdvancers(league, comp) {
     const row = tables.flat().find(r => r.code === fh);
     out = [...out.slice(0, k - 1), { ...row, group: 0 }];
   }
-  return out.map(r => ({ code: r.code, group: r.group }));
+  return out.map(r => ({ code: r.code, group: r.group, pos: r.pos }));
 }
 
 export function winnerOf(m) {
@@ -488,6 +526,34 @@ function computePlacements(league, comp) {
       const ra = overallRecord(comp, a), rb = overallRecord(comp, b);
       return rb.pct - ra.pct || rb.rd - ra.rd || league.nations[b].points - league.nations[a].points;
     });
+  const tracks = Object.values(comp.classTracks || {}).sort((a, b) => a.base - b.base);
+  if (tracks.length) {
+    // Medal games first, then each classification track's place games and the rest of its field.
+    for (const r of comp.koRounds.slice().reverse()) {
+      const ms = r.map(id => getMatch(comp, id));
+      const final = ms.find(m => m.stage === 'Final');
+      const third = ms.find(m => m.stage === 'Third place');
+      if (final) {
+        add(winnerOf(final));
+        add(loserOf(final));
+      }
+      if (third) {
+        add(winnerOf(third));
+        add(loserOf(third));
+      }
+    }
+    // Semifinal losers without a bronze game
+    const sf = comp.koRounds.flat().map(id => getMatch(comp, id)).filter(m => m.stage === 'Semifinal' && m.result);
+    sortByRecord(sf.map(loserOf).filter(c => !placed.includes(c))).forEach(add);
+    for (const t of tracks) {
+      const placeGames = t.rounds.flat().map(id => getMatch(comp, id)).filter(m => m.place).sort((a, b) => a.place - b.place);
+      placeGames.forEach(m => {
+        add(winnerOf(m));
+        add(loserOf(m));
+      });
+      sortByRecord(t.out.filter(c => !placed.includes(c))).forEach(add);
+    }
+  }
   for (let r = comp.koRounds.length - 1; r >= 0; r--) {
     const ms = comp.koRounds[r].map(id => getMatch(comp, id));
     const final = ms.find(m => m.stage === 'Final');
@@ -538,20 +604,35 @@ function finishCompetition(league, comp) {
 function progress(league, comp) {
   if (comp.koRounds.length === 0) {
     if (!comp.matches.every(m => m.result)) return;
-    if (comp.format.koSize >= 2) buildBracket(league, comp, koAdvancers(league, comp));
-    else finishCompetition(league, comp);
+    if (comp.format.koSize >= 2) {
+      const adv = koAdvancers(league, comp);
+      buildBracket(league, comp, adv);
+      if (comp.format.classification) startConsolation(league, comp, adv.map(a => a.code));
+    } else finishCompetition(league, comp);
     return;
   }
+  advanceMain(league, comp);
+  for (const key of Object.keys(comp.classTracks || {})) advanceTrack(league, comp, key);
+  if (mainDone(comp) && tracksDone(comp)) finishCompetition(league, comp);
+}
+
+function koVenue(league, comp) {
+  return comp.finalsHost ? { code: comp.finalsHost, city: league.nations[comp.finalsHost]?.city } : null;
+}
+
+function mainDone(comp) {
+  const last = comp.koRounds[comp.koRounds.length - 1].map(id => getMatch(comp, id));
+  return last.every(m => m.result) && last.filter(m => m.stage !== 'Third place').length === 1;
+}
+
+function advanceMain(league, comp) {
   const last = comp.koRounds[comp.koRounds.length - 1].map(id => getMatch(comp, id));
   if (!last.every(m => m.result)) return;
   const main = last.filter(m => m.stage !== 'Third place');
-  if (main.length === 1) {
-    finishCompetition(league, comp);
-    return;
-  }
+  if (main.length === 1) return;
   const round = currentMaxRound(comp) + 1;
   const day = comp.koStart + comp.koRounds.length;
-  const venue = comp.finalsHost ? { code: comp.finalsHost, city: league.nations[comp.finalsHost]?.city } : null;
+  const venue = koVenue(league, comp);
   const winners = main.map(winnerOf);
   const ids = [];
   if (winners.length === 2 && comp.format.thirdPlace) {
@@ -562,6 +643,76 @@ function progress(league, comp) {
     ids.push(newMatch(comp, { away: winners[i + 1], home: winners[i], stage: koLabel(winners.length), round, ko: true, day, venue }).id);
   }
   comp.koRounds.push(ids);
+  // Quarterfinal losers play for 5th to 8th place.
+  if (comp.format.classification && main.length === 4 && !comp.classTracks?.p5) {
+    const losers = main.map(loserOf);
+    comp.classTracks = comp.classTracks || {};
+    comp.classTracks.p5 = { label: '5th–8th place', base: 5, size: 4, rounds: [], out: [] };
+    const t = comp.classTracks.p5;
+    const pairs = [[losers[0], losers[1]], [losers[2], losers[3]]];
+    t.rounds.push(pairs.map(([a, b]) => newMatch(comp, { away: b, home: a, stage: '5th–8th semifinal', round, ko: true, day, venue }).id));
+    t.rounds.flat().forEach(id => (getMatch(comp, id).classif = 'p5'));
+  }
+}
+
+/** Nations knocked out in the groups play a consolation bracket for the next places. */
+function startConsolation(league, comp, advanced) {
+  const tables = comp.groups.map((_, gi) => groupStandings(league, comp, gi));
+  const rest = [];
+  tables.forEach((t, gi) => t.forEach(r => !advanced.includes(r.code) && rest.push({ ...r, group: gi })));
+  rest.sort((a, b) => a.pos - b.pos || b.pct - a.pct || b.rd - a.rd || a.ra - b.ra);
+  const size = rest.length >= 8 ? 8 : rest.length >= 4 ? 4 : 0;
+  if (!size) return;
+  const base = advanced.length + 1;
+  const seeds = rest.slice(0, size);
+  comp.classTracks = comp.classTracks || {};
+  const t = (comp.classTracks.cons = { label: `Consolation (${base}th–${base + size - 1}th)`, base, size, rounds: [], out: [] });
+  const order = size === 8 ? [[0, 7], [3, 4], [1, 6], [2, 5]] : [[0, 3], [1, 2]];
+  const round = currentMaxRound(comp) + 1;
+  const stage = size === 8 ? 'Consolation round 1' : `${base}th–${base + 3}th semifinal`;
+  t.rounds.push(order.map(([i, j]) => {
+    const m = newMatch(comp, { away: seeds[j].code, home: seeds[i].code, stage, round, ko: true, day: comp.koStart, venue: koVenue(league, comp) });
+    m.classif = 'cons';
+    return m.id;
+  }));
+}
+
+function advanceTrack(league, comp, key) {
+  const t = comp.classTracks[key];
+  const last = t.rounds[t.rounds.length - 1].map(id => getMatch(comp, id));
+  if (!last.every(m => m.result) || last.some(m => m.place)) return;
+  const round = currentMaxRound(comp) + 1;
+  const day = Math.max(...last.map(m => m.day)) + 1;
+  const venue = koVenue(league, comp);
+  const add = (away, home, stage, place) => {
+    const m = newMatch(comp, { away, home, stage, round, ko: true, day, venue });
+    m.classif = key;
+    if (place) m.place = place;
+    return m.id;
+  };
+  if (last.length === 4) {
+    // 8-team consolation, first round: winners play on, losers take the last places.
+    t.out.push(...last.map(loserOf));
+    const w = last.map(winnerOf);
+    t.rounds.push([add(w[1], w[0], `${t.base}th–${t.base + 3}th semifinal`), add(w[3], w[2], `${t.base}th–${t.base + 3}th semifinal`)]);
+    return;
+  }
+  // Semifinals: winners play for the top place of the track, losers for the next.
+  const base = t.base;
+  const w = last.map(winnerOf), l = last.map(loserOf);
+  t.rounds.push([add(w[1], w[0], `${ordinal(base)} place`, base), add(l[1], l[0], `${ordinal(base + 2)} place`, base + 2)]);
+}
+
+function tracksDone(comp) {
+  return Object.values(comp.classTracks || {}).every(t => {
+    const last = t.rounds[t.rounds.length - 1]?.map(id => getMatch(comp, id)) || [];
+    return last.length && last.every(m => m.result && m.place);
+  });
+}
+
+function ordinal(n) {
+  const v = n % 100;
+  return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th');
 }
 
 export function recordResult(league, comp, match, result) {
@@ -576,7 +727,13 @@ export function isLocked(comp, match) {
   if (comp.type === 'friendly') return false;
   if (comp.status === 'done') return true;
   if (!match.ko) return comp.koRounds.length > 0;
+  if (match.classif) {
+    const t = comp.classTracks[match.classif];
+    const idx = t.rounds.findIndex(r => r.includes(match.id));
+    return idx < t.rounds.length - 1;
+  }
   const idx = comp.koRounds.findIndex(r => r.includes(match.id));
+  // A quarterfinal also feeds the 5th–8th bracket.
   return idx < comp.koRounds.length - 1;
 }
 

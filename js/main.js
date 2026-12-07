@@ -1,18 +1,18 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
-} from './engine/league.js?v=20261207135138';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207135138';
-import { manualResult } from './engine/sim.js?v=20261207135138';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207135138';
-import { playedGames, teamView } from './engine/records.js?v=20261207135138';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207135138';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207135138';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207135138';
-import * as P from './pages.js?v=20261207135138';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals,
+} from './engine/league.js?v=20261207144154';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207144154';
+import { manualResult } from './engine/sim.js?v=20261207144154';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207144154';
+import { playedGames, teamView } from './engine/records.js?v=20261207144154';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207144154';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207144154';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207144154';
+import * as P from './pages.js?v=20261207144154';
 
-let L = loadLeague() || newLeague();
-const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
+let L = null; // loaded from IndexedDB at boot (bottom of this file)
+const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
 const app = document.getElementById('app');
 const N = c => L.nations[c];
 
@@ -20,7 +20,6 @@ function bind() {
   bindLeague(L);
   P.bindViews(L, S);
 }
-bind();
 
 // ---------- toast ----------
 let toastT;
@@ -34,7 +33,7 @@ function toast(msg, kind = '') {
 
 function commit({ keepModal = false } = {}) {
   invalidateRanks();
-  if (!saveLeague(L)) toast('Could not autosave (browser storage full?). Download your save from the Federation Office.', 'error');
+  saveLeague(L);
   render();
   if (!keepModal && modalMatch && modal.open) openReport(modalMatch);
 }
@@ -130,6 +129,7 @@ function openReport(id) {
     const inputs = s => Array.from({ length: q }, (_, i) => `<td><input inputmode="numeric" data-ls="${s}" data-i="${i}" aria-label="${s} inning ${i + 1}"></td>`).join('');
     body = `
       <div class="rp-score">${side(m.away)}<div class="rp-mid"><div class="rp-big muted">${m.neutral ? 'v' : 'at'}</div><small>${dayLabel(c.year, m.day)}</small></div>${side(m.home)}</div>
+      <div class="rp-odds"><small>Chance to win</small>${oddsBar(m, { big: true })}</div>
       <p class="small muted" style="margin-top:0">Enter the line score inning by inning (X for a bottom half not played), or just the runs. Hits and errors are optional.</p>
       <div class="ls-wrap"><table class="ls"><thead><tr><th></th>${Array.from({ length: q }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>
         <tr><td>${team(m.away, { full: false })}</td>${inputs('away')}<td><input class="wide" id="r-away" inputmode="numeric"></td><td><input id="h-away" inputmode="numeric"></td><td><input id="e-away" inputmode="numeric"></td></tr>
@@ -350,6 +350,8 @@ const actions = {
     const patch = {
       koSize: v('fm-ko')?.value,
       thirdPlace: v('fm-third')?.checked,
+      groupHosts: v('fm-ghosts') ? v('fm-ghosts').checked : undefined,
+      classification: v('fm-class') ? v('fm-class').checked : undefined,
       start: dt ? Math.round((Date.parse(dt) - Date.UTC(c.year, 0, 0)) / 86400000) : null,
     };
     if (v('fm-groups')) patch.groups = v('fm-groups').value;
@@ -467,6 +469,18 @@ const actions = {
     nl = Math.round(nl / 4) * 4; // pool weeks need a multiple of four
     L.settings.nationsLeagueSize = nl;
     toast('Regulations saved. They apply from the next match played.');
+    commit();
+  },
+  'save-confedqual'() {
+    L.settings.confedQual = L.settings.confedQual || {};
+    for (const cf of L.confeds) {
+      const get = k => document.querySelector(`[data-cq="${cf.id}"][data-k="${k}"]`)?.value;
+      const size = Math.max(4, Math.min(32, Math.round(+get('size') || 16)));
+      const direct = Math.max(0, Math.min(size, Math.round(+get('direct') || 0)));
+      L.settings.confedQual[cf.id] = { size, direct, format: get('format') === 'playoff' ? 'playoff' : 'groups' };
+    }
+    const n = refreshConfedQuals(L);
+    toast(n ? `Qualifying rules saved; this year's qualifiers were rebuilt.` : 'Qualifying rules saved. They apply to the next qualifiers.');
     commit();
   },
   'save-hosts'() {
@@ -607,4 +621,11 @@ window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
 });
-render();
+// ---------- boot ----------
+onSaveError(() => toast('Could not save in this browser. Download or copy your save from the Federation Office so nothing is lost.', 'error'));
+(async () => {
+  L = (await loadLeague()) || newLeague();
+  S.viewYear = L.year;
+  bind();
+  render();
+})();

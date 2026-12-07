@@ -111,7 +111,18 @@ with sync_playwright() as p:
         pg.click(f".tabs >> text={t}")
         assert "Something went wrong" not in pg.inner_text("#app"), t
     shot(pg, "21-hub-pafc-matches", False)
-    pg.click(".tabs >> text=Knockout"); shot(pg, "22-hub-pafc-ko", False)
+    pg.click(".tabs >> text=Knockout")
+    assert pg.locator(".track-title").count() == 2, "5th-8th and consolation brackets shown"
+    shot(pg, "22-hub-pafc-ko")
+    # Nations League table marks the relegation place; knockout shows group places
+    go(pg, "c-2021-NL"); pg.click(".tabs >> text=Table")
+    assert pg.locator("tr.releg").count() == 1, "relegation row"
+    go(pg, "c-2021-CF-PA"); pg.click(".tabs >> text=Knockout")
+    tags = pg.locator(".bracket").first.locator(".seed").all_inner_texts()
+    assert tags and all(t[0] in "ABCD" and t[1:].isdigit() for t in tags[:8]), f"group-place tags: {tags[:8]}"
+    # Win chances on an unplayed match
+    go(pg, "office"); pg.wait_for_selector("[data-cq]")
+    shot(pg, "17b-office-quals")
     # Member search and table view
     go(pg, "members"); pg.fill("#member-search", "ital"); pg.wait_for_timeout(400)
     assert pg.locator(".member").count() == 1, "search filters members"

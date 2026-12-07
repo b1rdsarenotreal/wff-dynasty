@@ -1,9 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207135138';
-import { rankingTable } from './engine/rankings.js?v=20261207135138';
-import { winnerOf } from './engine/tournament.js?v=20261207135138';
-import { formatTime } from './engine/time.js?v=20261207135138';
-import { FLAGS } from './flags.js?v=20261207135138';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207144154';
+import { rankingTable } from './engine/rankings.js?v=20261207144154';
+import { winnerOf } from './engine/tournament.js?v=20261207144154';
+import { winProbability } from './engine/sim.js?v=20261207144154';
+import { formatTime } from './engine/time.js?v=20261207144154';
+import { FLAGS } from './flags.js?v=20261207144154';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -141,6 +142,24 @@ export function statusText(r, { long = false } = {}) {
   return long ? 'Final' : 'FT';
 }
 
+// ---------- win probability ----------
+export function odds(m) {
+  const A = L.nations[m.away], H = L.nations[m.home];
+  if (!A || !H) return null;
+  return winProbability(A.rating, H.rating, { neutral: m.neutral });
+}
+export function pctText(p) {
+  const v = Math.round(p * 100);
+  return v <= 0 ? '<1%' : v >= 100 ? '>99%' : `${v}%`;
+}
+/** A two-sided bar: away chance on the left, home on the right. */
+export function oddsBar(m, { big = false } = {}) {
+  const o = odds(m);
+  if (!o) return '';
+  const fav = o.away >= o.home ? 'away' : 'home';
+  return `<span class="odds ${big ? 'big' : ''}" title="Chance to win, from ${big ? 'simulating this matchup' : 'simulating the matchup'}"><b class="${fav === 'away' ? 'fav' : ''}">${pctText(o.away)}</b><span class="odds-bar"><i style="width:${(o.away * 100).toFixed(1)}%;background:${teamColors(m.away).main}"></i><i style="width:${(o.home * 100).toFixed(1)}%;background:${teamColors(m.home).main}"></i></span><b class="${fav === 'home' ? 'fav' : ''}">${pctText(o.home)}</b></span>`;
+}
+
 // ---------- match centre row ----------
 export function matchRow(comp, m, { showComp = false, showDate = false, time = null } = {}) {
   const r = m.result;
@@ -148,7 +167,7 @@ export function matchRow(comp, m, { showComp = false, showDate = false, time = n
   const sideCls = isAway => (r ? ((isAway ? aw : !aw) ? 'win' : 'loss') : '');
   const score = r
     ? `<span class="mr-score"><b class="${aw ? 'w' : ''}">${r.away}</b><i>–</i><b class="${aw ? '' : 'w'}">${r.home}</b></span>`
-    : `<span class="mr-score pending">${showDate ? dayLabel(comp.year, m.day, { weekday: false }) : 'vs'}</span>`;
+    : `<span class="mr-pend"><span class="mr-score pending">${showDate ? dayLabel(comp.year, m.day, { weekday: false }) : 'vs'}</span>${oddsBar(m)}</span>`;
   const status = r ? `<span class="mr-status">${statusText(r)}${r.simulated ? '' : ' <span class="badge manual" title="Entered by you">E</span>'}</span>` : '<span class="mr-status"></span>';
   const actions = r ? `<button class="btn sm ghost" data-act="box" data-id="${m.id}">Report</button>`
     : `<button class="btn sm" data-act="box" data-id="${m.id}">Enter</button><button class="btn sm ghost" data-act="sim-match" data-id="${m.id}">Sim</button>`;
@@ -178,7 +197,17 @@ export function bracket(comp) {
       : Array.from({ length: n / 2 }, () => '<div class="bgame tbd"><div class="bg-head"><span>To be decided</span></div><div class="bg-row"><span class="muted">—</span></div><div class="bg-row"><span class="muted">—</span></div></div>').join('');
     return `<div class="round"><h4>${name} <span class="muted">${dayLabel(comp.year, day)}</span></h4><div class="round-games">${games}</div></div>`;
   };
-  return `<div class="bracket">${planned.map((n, i) => col(rounds[i], n, i)).join('')}</div>`;
+  const main = `<div class="bracket">${planned.map((n, i) => col(rounds[i], n, i)).join('')}</div>`;
+  const tracks = Object.values(comp.classTracks || {}).sort((a, b) => a.base - b.base);
+  if (!tracks.length) return main + (comp.format.classification ? '<p class="small muted" style="margin-top:12px">Classification brackets (5th–8th place and the consolation bracket) start alongside the knockout.</p>' : '');
+  return main + tracks.map(t => {
+    const roundsHtml = t.rounds.map(ids => {
+      const ms = ids.map(id => comp.matches.find(x => x.id === id));
+      const title = ms.every(m => m.place) ? 'Place games' : ms[0].stage.replace(/ \d$/, '');
+      return `<div class="round"><h4>${esc(title)} <span class="muted">${dayLabel(comp.year, ms[0].day)}</span></h4><div class="round-games">${ms.map(m => bgame(comp, m)).join('')}</div></div>`;
+    }).join('');
+    return `<h3 class="track-title">${esc(t.label)}</h3><div class="bracket track">${roundsHtml}</div>`;
+  }).join('');
 }
 
 function bgame(comp, m) {
@@ -189,10 +218,10 @@ function bgame(comp, m) {
   const row = code => {
     const isW = w === code;
     const runs = r ? (code === m.away ? r.away : r.home) : '';
-    const seed = comp.seeds ? comp.seeds.indexOf(code) + 1 : 0;
+    const seed = comp.seedTags?.[code] || (comp.seeds && comp.seeds.indexOf(code) >= 0 ? comp.seeds.indexOf(code) + 1 : '');
     const md = medal && r ? (isW ? medal[0] : medal[1]) : '';
     return `<div class="bg-row ${isW ? 'won' : r ? 'lost' : ''}">
-      <span class="team">${flag(code, 24)}${seed ? `<span class="seed">${seed}</span>` : ''}<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${md ? ` <span>${md}</span>` : ''}</span><span class="bg-r">${runs}</span></div>`;
+      <span class="team">${flag(code, 24)}${seed ? `<span class="seed" title="${/^[A-Z]\d/.test(seed) ? `Group ${seed[0]}, ${seed.slice(1)}${['', 'st', 'nd', 'rd'][+seed.slice(1)] || 'th'} place` : /\D/.test(seed) ? `${seed} in the table` : `Seed ${seed}`}">${seed}</span>` : ''}<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${md ? ` <span>${md}</span>` : ''}</span><span class="bg-r">${runs}</span></div>`;
   };
   return `<div class="bgame ${m.stage === 'Final' ? 'final' : ''}" data-act="box" data-id="${m.id}"><div class="bg-head"><span>${esc(qual ? m.stage : m.stage === 'Final' ? 'Gold medal game' : m.stage === 'Third place' ? 'Bronze medal game' : m.stage)}</span><span>${r ? statusText(r) : dayLabel(comp.year, m.day, { weekday: false })}</span></div>${row(m.away)}${row(m.home)}</div>`;
 }

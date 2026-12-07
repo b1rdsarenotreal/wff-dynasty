@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createLeague, simulate, advanceYear, yearComplete, yearCompetitions, addFriendly, simMatch, friendlyComp, findMatch, nextDay, findCompetition } from '../js/engine/league.js';
 import { rankingTable } from '../js/engine/rankings.js';
 import { manualResult } from '../js/engine/sim.js';
-import { recordResult, clearResult, makeDraw, revealDraw, moveInDraw, setFormat, canEdit } from '../js/engine/tournament.js';
+import { recordResult, clearResult, makeDraw, revealDraw, moveInDraw, setFormat, canEdit, winnerOf } from '../js/engine/tournament.js';
 import { drawDue, resolveEntrants } from '../js/engine/league.js';
 import { recordBook, nationYears, headToHead, titles } from '../js/engine/records.js';
 
@@ -77,6 +77,20 @@ assert.ok(g.result.extra);
   assert.ok(Object.values(perVenue).every(n => n >= 1));
 }
 
+// Nations League weeks leave at least 5 clear days for travel
+{
+  const days = w => nl.matches.filter(m => m.stage.startsWith(`Week ${w}`)).map(m => m.day);
+  assert.ok(Math.min(...days(2)) - Math.max(...days(1)) >= 6 && Math.min(...days(3)) - Math.max(...days(2)) >= 6, '5+ days between weeks');
+}
+// Win probability is sensible and doesn't touch the league's RNG
+{
+  const { winProbability } = await import('../js/engine/sim.js');
+  const before = league.rngState;
+  const p = winProbability(league.nations.GUA.rating, league.nations.USA.rating);
+  assert.ok(p.home > 0.9 && Math.abs(p.home + p.away - 1) < 1e-9);
+  assert.equal(league.rngState, before);
+}
+
 // Challenger Cup field = 4 direct + 4 qualifier winners
 resolveEntrants(league, cc);
 assert.equal(cc.entrants.length, 8);
@@ -130,6 +144,30 @@ league.settings.managed = [];
   assert.throws(() => setFormat(L2, wc, { groups: 7 }));
 }
 
+// Confederation qualifying rules: groups-only qualifiers are hosted group by group
+{
+  const { generateYear, confedQualPlan, refreshConfedQuals } = await import('../js/engine/league.js');
+  const L4 = createLeague(99);
+  L4.year = 2022; L4.competitions = [];
+  generateYear(L4);
+  const q = findCompetition(L4, '2022-CQ-PA');
+  assert.equal(q.direct.length, 12);
+  assert.equal(q.places, 4);
+  revealDraw(L4, q);
+  assert.equal(q.groupHosts.length, q.groups.length);
+  q.groups.forEach((g, gi) => q.matches.filter(m => m.group === gi).forEach(m => assert.equal(m.venue.code, q.groupHosts[gi], 'group played at its top seed')));
+  // Change PAFC to a 20-nation championship with 14 automatic places and a playoff
+  L4.settings.confedQual = { PA: { size: 20, direct: 16, format: 'playoff' } };
+  const plan = confedQualPlan(L4, 'PA', 24);
+  assert.deepEqual([plan.direct, plan.places, plan.format, plan.koSize], [16, 4, 'playoff', 8]);
+  L4.competitions = L4.competitions.filter(c => c.id !== '2022-CQ-PA');
+  refreshConfedQuals(L4);
+  const q2 = findCompetition(L4, '2022-CQ-PA');
+  assert.equal(q2.direct.length, 16);
+  assert.equal(q2.format.koSize, 8);
+  assert.ok(q2.host, 'playoff qualifiers have one host');
+}
+
 let totalRuns = 0, games = 0, runRules = 0, extras = 0;
 const champs = [];
 for (let i = 0; i < 12; i++) {
@@ -145,6 +183,17 @@ for (let i = 0; i < 12; i++) {
       if (m.result.extra) extras++;
     }
     assert.equal(c.placements.length, c.entrants.length, `${c.name} placements`);
+    if (c.type === 'confed' && c.entrants.length === 16) {
+      assert.equal(c.matches.length, 44, `${c.name}: 24 group + 8 medal round + 4 for 5th-8th + 8 consolation`);
+      assert.equal(new Set(c.placements).size, 16);
+      const fifth = c.matches.find(m => m.stage === '5th place');
+      assert.equal(c.placements[4], winnerOf(fifth), '5th place game decides 5th');
+      const ninth = c.matches.find(m => m.stage === '9th place');
+      assert.equal(c.placements[8], winnerOf(ninth), '9th place game decides 9th');
+    }
+    if (c.type === 'confed' && c.entrants.length === 12) {
+      assert.ok(c.matches.some(m => m.stage === '9th place'), '12-nation championship has a 4-team consolation');
+    }
     if (['worldcup', 'olympics'].includes(c.type)) champs.push(`${c.name} in ${c.city}: ${c.placements.slice(0, 3).join(', ')} (${c.entrants.length} teams)`);
   }
   if (league.year % 2 === 1 && findCompetition(league, `${league.year}-LCQ`)) {

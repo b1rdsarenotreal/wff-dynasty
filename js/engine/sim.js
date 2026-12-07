@@ -1,7 +1,7 @@
 // Inning-by-inning fastpitch game simulation.
 // 7 innings, international tiebreaker (runner on 2nd) from the 8th,
 // WBSC run-ahead rule: 20 after 3, 15 after 4, 7 after 5+.
-import { rand, randInt, normal, poisson } from './rng.js?v=20261207135138';
+import { rand, randInt, normal, poisson } from './rng.js?v=20261207144154';
 
 export const REGULATION = 7;
 
@@ -149,4 +149,26 @@ export function manualResult({ away, home, innings, line = null, hits = null, er
     errors: hasE ? { away: he(errors, 'away') ?? 0, home: he(errors, 'home') ?? 0 } : null,
     simulated: false,
   };
+}
+
+// ---------- win probability ----------
+// Estimated by simulating the matchup on a private random sequence (so it never
+// changes the dynasty's own results). Cached per pair of ratings.
+const probCache = new Map();
+export function winProbability(awayR, homeR, { neutral = true } = {}) {
+  const key = `${awayR.off},${awayR.pit},${awayR.def}|${homeR.off},${homeR.pit},${homeR.def}|${neutral ? 1 : 0}`;
+  if (probCache.has(key)) return probCache.get(key);
+  let seed = 0;
+  for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+  const scratch = { rngState: seed };
+  const N = 500;
+  let away = 0;
+  for (let i = 0; i < N; i++) {
+    const r = simulateGame(scratch, awayR, homeR, { neutral });
+    if (r.away > r.home) away++;
+  }
+  const p = { away: away / N, home: 1 - away / N };
+  if (probCache.size > 5000) probCache.clear();
+  probCache.set(key, p);
+  return p;
 }
