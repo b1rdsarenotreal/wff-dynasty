@@ -1,22 +1,23 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay,
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue,
 } from './engine/league.js';
 import { recordResult, clearResult, isLocked } from './engine/tournament.js';
 import { manualResult } from './engine/sim.js';
 import { refreshAllPoints } from './engine/rankings.js';
+import { playedGames, teamView } from './engine/records.js';
 import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank } from './ui.js';
-import * as V from './views.js';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js';
+import * as P from './pages.js';
 
 let L = loadLeague() || newLeague();
-const S = { viewYear: L.year, week: null, filter: 'all', rankConfed: '', nationConfed: '', nationSort: 'rank', eventId: null };
+const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
 const app = document.getElementById('app');
 const N = c => L.nations[c];
 
 function bind() {
   bindLeague(L);
-  V.bindViews(L, S);
+  P.bindViews(L, S);
 }
 bind();
 
@@ -27,39 +28,50 @@ function toast(msg, kind = '') {
   t.textContent = msg;
   t.className = `toast show ${kind}`;
   clearTimeout(toastT);
-  toastT = setTimeout(() => (t.className = 'toast'), 3400);
+  toastT = setTimeout(() => (t.className = 'toast'), 3600);
 }
 
 function commit({ keepModal = false } = {}) {
   invalidateRanks();
-  if (!saveLeague(L)) toast('Could not autosave (browser storage full?). Download your save from Settings.', 'error');
+  if (!saveLeague(L)) toast('Could not autosave (browser storage full?). Download your save from the Federation Office.', 'error');
   render();
-  if (!keepModal && modalMatch && modal.open) openBox(modalMatch);
+  if (!keepModal && modalMatch && modal.open) openReport(modalMatch);
 }
 
 // ---------- router ----------
-const NAV = [['home', 'Home'], ['schedule', 'Schedule'], ['standings', 'Standings'], ['rankings', 'Rankings'], ['events', 'Tournaments'], ['nations', 'Nations'], ['confeds', 'Confederations'], ['history', 'History'], ['records', 'Records'], ['settings', 'Settings']];
+const NAV = [['home', 'Overview'], ['matches', 'Match Centre'], ['competitions', 'Competitions'], ['ranking', 'World Ranking'], ['members', 'Members'], ['confeds', 'Confederations'], ['honours', 'Honours'], ['records', 'Records'], ['office', 'Federation Office']];
+let lastRoute = '';
 
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)) || 'home';
+  if (h !== lastRoute && !h.startsWith('c-')) S.compTab = 'overview';
+  if (h.startsWith('c-') && h !== lastRoute && !lastRoute.startsWith('c-')) S.compTab = 'overview';
+  lastRoute = h;
   if (h.startsWith('nation-')) {
     const [code, tab] = h.slice(7).split('-');
-    return { page: 'nations', html: () => V.nation(code, tab || 'season') };
+    return { page: 'members', html: () => P.nation(code, tab || 'overview') };
   }
-  if (h.startsWith('event-')) {
-    S.eventId = h.slice(6);
-    const c = findCompetition(L, S.eventId);
-    if (c) S.viewYear = c.year;
-    return { page: 'events', html: () => V.events() };
-  }
-  if (h.startsWith('confed-')) return { page: 'confeds', html: () => V.confed(h.slice(7)) };
-  if (h.startsWith('settings')) return { page: 'settings', html: () => V.settings() };
-  const views = { home: V.home, schedule: V.schedule, standings: V.standings, rankings: V.rankings, events: V.events, nations: V.nations, confeds: V.confeds, history: V.history, records: V.records };
+  if (h.startsWith('c-')) return { page: 'competitions', html: () => P.comp(h.slice(2)) };
+  if (h.startsWith('family-')) return { page: 'competitions', html: () => P.family(h.slice(7)) };
+  if (h.startsWith('confed-')) return { page: 'confeds', html: () => P.confed(h.slice(7)) };
+  const views = { home: P.home, matches: P.matches, competitions: P.competitions, ranking: P.ranking, members: P.members, confeds: P.confeds, honours: P.honours, records: P.records, office: P.office };
   const page = views[h] ? h : 'home';
   return { page, html: () => views[page]() };
 }
 
+function clock() {
+  const d = nextDay(L);
+  const done = yearComplete(L);
+  const evs = currentEvents(L);
+  const when = d != null ? dayLabel(L.year, d) + ', ' + L.year : `${L.year} complete`;
+  return `<div class="clock-date"><small>${done ? 'Season' : 'Next match day'}</small><b>${when}</b>${evs.length ? `<span>${evs.map(c => esc(c.short)).join(' · ')}</span>` : ''}</div>
+    <div class="clock-btns">${done
+      ? `<button class="btn gold" data-act="advance">Begin ${L.year + 1} ▶</button>`
+      : `<button class="btn clk" data-act="sim" data-scope="day" title="Play the next match day">Day ▸</button><button class="btn clk" data-act="sim" data-scope="week" title="Play the next 7 days">Week ▸▸</button><button class="btn clk gold" data-act="sim" data-scope="year" title="Play the rest of the year">Season ⏭</button>`}</div>`;
+}
+
 function render() {
+  if (drawDue(L)) saveLeague(L);
   const { page, html } = route();
   let out;
   try {
@@ -69,57 +81,63 @@ function render() {
     out = `<section class="card"><h2>Something went wrong</h2><pre style="white-space:pre-wrap">${esc(e.stack || e.message)}</pre></section>`;
   }
   document.getElementById('nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === page ? 'active' : ''}">${l}</a>`).join('');
-  const years = [...new Set(L.competitions.map(c => c.year))].sort((a, b) => b - a);
-  document.getElementById('season-picker').innerHTML = `<select id="year-select" aria-label="Season">${years.map(y => `<option value="${y}" ${y === S.viewYear ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+  document.getElementById('clock').innerHTML = clock();
   app.innerHTML = out;
-  if (location.hash === '#settings-formula') document.getElementById('settings-formula')?.scrollIntoView();
+  const act = document.querySelector('.daystrip .day.active');
+  if (act) act.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
-// ---------- box score / score entry ----------
+// ---------- match report / score entry ----------
 const modal = document.getElementById('modal');
 let modalMatch = null;
 let extraInnings = 0;
 
-function openBox(id) {
+function openReport(id) {
   const f = findMatch(L, id);
   if (!f) return;
   modalMatch = id;
   const { comp: c, match: m } = f;
   const r = m.result;
   const aw = r && r.away > r.home;
-  const side = code => `<div class="box-side">${flag(code, 60)}<a class="nm team-link" href="#nation-${code}">${esc(N(code).name)}</a><span class="muted small">#${worldRank(code)} in the world</span></div>`;
+  const side = (code, win) => `<div class="rp-side ${r ? (win ? 'win' : 'loss') : ''}">${flag(code, 96)}<a class="team-link" href="#nation-${code}">${esc(N(code).name)}</a><small>World No. ${worldRank(code)}</small></div>`;
+  const prev = playedGames(L, (cc, mm) => mm !== m && ((mm.away === m.away && mm.home === m.home) || (mm.away === m.home && mm.home === m.away))).slice(-5).reverse();
   let body;
   if (r) {
     const q = Math.max(7, r.innings);
     const cell = (s, i) => (r.line ? r.line[s][i] ?? '' : '');
-    const row = (code, s) => `<tr><td>${team(code, { full: false, rank: false })}</td>${Array.from({ length: q }, (_, i) => `<td>${cell(s, i)}</td>`).join('')}<td class="tot">${r[s]}</td><td>${r.hits?.[s] ?? '–'}</td><td>${r.errors?.[s] ?? '–'}</td></tr>`;
+    const row = (code, s) => `<tr><td>${team(code, { full: false })}</td>${Array.from({ length: q }, (_, i) => `<td>${cell(s, i)}</td>`).join('')}<td class="tot">${r[s]}</td><td>${r.hits?.[s] ?? '–'}</td><td>${r.errors?.[s] ?? '–'}</td></tr>`;
     body = `
-      <div class="box-score">${side(m.away)}<div style="text-align:center"><div class="box-big"><span class="${aw ? 'is-win' : ''}">${r.away}</span><span style="font-size:28px">–</span><span class="${aw ? '' : 'is-win'}">${r.home}</span></div><div class="gc-status">${statusText(r)}</div></div>${side(m.home)}</div>
+      <div class="rp-score">${side(m.away, aw)}<div class="rp-mid"><div class="rp-big"><span class="${aw ? 'w' : ''}">${r.away}</span><i>–</i><span class="${aw ? '' : 'w'}">${r.home}</span></div><small>${statusText(r, { long: true })}</small></div>${side(m.home, !aw)}</div>
       <div class="ls-wrap"><table class="ls"><thead><tr><th></th>${Array.from({ length: q }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>${row(m.away, 'away')}${row(m.home, 'home')}</tbody></table></div>
-      ${!r.line ? '<p class="small muted">Entered as a final score only, with no line score.</p>' : ''}
-      ${m.points ? `<p style="margin-top:12px">World ranking points: <b>${esc(m.away)} ${signed(m.points.away)}</b> · <b>${esc(m.home)} ${signed(m.points.home)}</b></p>` : ''}`;
+      ${!r.line ? '<p class="small muted">Entered as a final score, without a line score.</p>' : ''}
+      <div class="facts">
+        <div><small>Competition</small><b>${esc(c.name)}</b></div><div><small>Stage</small><b>${esc(m.stage)}</b></div>
+        <div><small>Date</small><b>${dayLabel(c.year, m.day)}, ${c.year}</b></div><div><small>Venue</small><b>${venueText(m)}</b></div>
+        ${m.points ? `<div><small>Ranking points</small><b>${esc(m.away)} ${signed(m.points.away)} · ${esc(m.home)} ${signed(m.points.home)}</b></div>` : ''}
+        <div><small>Result</small><b>${r.simulated ? 'Simulated' : 'Entered by you'}</b></div>
+      </div>`;
   } else {
     const q = 7 + extraInnings;
     const inputs = s => Array.from({ length: q }, (_, i) => `<td><input inputmode="numeric" data-ls="${s}" data-i="${i}" aria-label="${s} inning ${i + 1}"></td>`).join('');
     body = `
-      <div class="box-score">${side(m.away)}<div class="box-big" style="font-size:30px">${m.neutral ? 'VS' : 'AT'}</div>${side(m.home)}</div>
-      <p class="small muted" style="margin-top:0">Type a line score inning by inning (X for an unplayed bottom half), or skip it and just fill in R. H and E are optional.</p>
+      <div class="rp-score">${side(m.away)}<div class="rp-mid"><div class="rp-big muted">${m.neutral ? 'v' : 'at'}</div><small>${dayLabel(c.year, m.day)}</small></div>${side(m.home)}</div>
+      <p class="small muted" style="margin-top:0">Enter the line score inning by inning (X for a bottom half not played), or just the runs. Hits and errors are optional.</p>
       <div class="ls-wrap"><table class="ls"><thead><tr><th></th>${Array.from({ length: q }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>
-        <tr><td>${team(m.away, { full: false, rank: false })}</td>${inputs('away')}<td><input class="wide" id="r-away" inputmode="numeric"></td><td><input id="h-away" inputmode="numeric"></td><td><input id="e-away" inputmode="numeric"></td></tr>
-        <tr><td>${team(m.home, { full: false, rank: false })}</td>${inputs('home')}<td><input class="wide" id="r-home" inputmode="numeric"></td><td><input id="h-home" inputmode="numeric"></td><td><input id="e-home" inputmode="numeric"></td></tr>
+        <tr><td>${team(m.away, { full: false })}</td>${inputs('away')}<td><input class="wide" id="r-away" inputmode="numeric"></td><td><input id="h-away" inputmode="numeric"></td><td><input id="e-away" inputmode="numeric"></td></tr>
+        <tr><td>${team(m.home, { full: false })}</td>${inputs('home')}<td><input class="wide" id="r-home" inputmode="numeric"></td><td><input id="h-home" inputmode="numeric"></td><td><input id="e-home" inputmode="numeric"></td></tr>
       </tbody></table></div>
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="add-inning">+ Extra inning</button><label class="field" style="flex-direction:row;align-items:center;gap:6px">Innings (if no line score)<input id="r-inn" type="number" min="1" placeholder="7" style="width:4em"></label></div>`;
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="add-inning">+ Extra inning</button><label class="field inline">Innings, if no line score <input id="r-inn" type="number" min="1" placeholder="7" style="width:4em"></label></div>`;
   }
+  const h2h = prev.length ? `<h3 style="margin-top:16px">Previous meetings</h3><div class="prev-list">${prev.map(g => { const t = teamView(g.match, m.away); return `<a href="#" data-act="box" data-id="${g.match.id}"><span class="muted">${g.comp.year} ${esc(g.comp.short)}</span><span>${esc(m.away)} ${t.f}–${t.a} ${esc(m.home)}</span></a>`; }).join('')}</div>` : '';
   const locked = isLocked(c, m);
   modal.innerHTML = `
-    <div class="modal-head">${eventBadge(c)}<h2>${esc(c.name)}</h2><button class="btn sm" data-act="close-modal">Close ✕</button></div>
-    <div class="modal-body"><p class="muted" style="margin-top:0">${esc(m.stage)} · ${dayLabel(c.year, m.day)} · ${venueText(m)}${m.neutral ? '' : ` <span class="badge gold">${esc(N(m.home).name)} at home</span>`}</p>${body}</div>
+    <div class="modal-head" style="--ec:var(--board)">${eventBadge(c)}<h2>${esc(compLabel(c))} · ${esc(m.stage)}</h2><button class="btn sm" data-act="close-modal">Close ✕</button></div>
+    <div class="modal-body">${body}${h2h}</div>
     <div class="modal-foot">${r
-      ? `${!locked ? `<button class="btn" data-act="clear" data-id="${m.id}">Clear &amp; re-enter</button>` : '<span class="small muted">Locked: later games depend on this result.</span>'}<span class="spacer"></span><button class="btn" data-act="close-modal">Done</button>`
+      ? `${!locked ? `<button class="btn" data-act="clear" data-id="${m.id}">Clear &amp; re-enter</button>` : '<span class="small muted">Locked: later matches depend on this result.</span>'}<span class="spacer"></span><button class="btn primary" data-act="close-modal">Done</button>`
       : `<button class="btn primary" data-act="save-score" data-id="${m.id}">Save result</button><button class="btn" data-act="sim-match" data-id="${m.id}">Simulate it</button><span class="spacer"></span><button class="btn" data-act="close-modal">Cancel</button>`}</div>`;
   if (!modal.open) modal.showModal();
 }
-
 modal.addEventListener('close', () => {
   modalMatch = null;
   extraInnings = 0;
@@ -131,30 +149,48 @@ function readEntry() {
   modal.querySelectorAll('[data-ls]').forEach(i => (line[i.dataset.ls][+i.dataset.i] = i.value.trim()));
   const hasLine = [...line.away, ...line.home].some(v => v !== '');
   return manualResult({
-    away: g('#r-away'),
-    home: g('#r-home'),
-    innings: g('#r-inn'),
-    line: hasLine ? line : null,
-    hits: { away: g('#h-away'), home: g('#h-home') },
-    errors: { away: g('#e-away'), home: g('#e-home') },
+    away: g('#r-away'), home: g('#r-home'), innings: g('#r-inn'), line: hasLine ? line : null,
+    hits: { away: g('#h-away'), home: g('#h-home') }, errors: { away: g('#e-away'), home: g('#e-home') },
   });
 }
 
-// ---------- friendly form ----------
 function openFriendly() {
   modalMatch = null;
   const opts = sel => Object.values(L.nations).sort((a, b) => a.name.localeCompare(b.name)).map(n => `<option value="${n.code}" ${n.code === sel ? 'selected' : ''}>${esc(n.name)}</option>`).join('');
   const d = nextDay(L) || 120;
   const date = new Date(Date.UTC(L.year, 0, d)).toISOString().slice(0, 10);
-  modal.innerHTML = `<div class="modal-head"><h2>Schedule a friendly</h2><button class="btn sm" data-act="close-modal">Close ✕</button></div>
+  modal.innerHTML = `<div class="modal-head"><h2>Arrange an international friendly</h2><button class="btn sm" data-act="close-modal">Close ✕</button></div>
     <div class="modal-body"><div class="form-grid">
       <label class="field">Visitors<select id="fr-away">${opts(L.settings.managed[0] || 'JPN')}</select></label>
       <label class="field">Hosts<select id="fr-home">${opts('USA')}</select></label>
       <label class="field">Date<input type="date" id="fr-date" value="${date}" min="${L.year}-01-01" max="${L.year}-12-31"></label>
-      <label class="check"><input type="checkbox" id="fr-neutral"> Neutral site</label></div>
-      <p class="small muted">Friendlies count for the world ranking at importance ${L.settings.importance.friendly.group}.</p></div>
-    <div class="modal-foot"><button class="btn primary" data-act="add-friendly">Add friendly</button><button class="btn" data-act="close-modal">Cancel</button></div>`;
+      <label class="check"><input type="checkbox" id="fr-neutral"> Neutral venue</label></div>
+      <p class="small muted">Friendlies count toward the world ranking at importance ${L.settings.importance.friendly.group}.</p></div>
+    <div class="modal-foot"><button class="btn primary" data-act="add-friendly">Arrange friendly</button><button class="btn" data-act="close-modal">Cancel</button></div>`;
   if (!modal.open) modal.showModal();
+}
+
+/** Read an image file as a 160x120 flag (WebP or PNG data URL). */
+function readFlag(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const cv = document.createElement('canvas');
+      cv.width = 160;
+      cv.height = 120;
+      const ctx = cv.getContext('2d');
+      const s = Math.max(160 / img.width, 120 / img.height);
+      ctx.drawImage(img, (160 - img.width * s) / 2, (120 - img.height * s) / 2, img.width * s, img.height * s);
+      URL.revokeObjectURL(url);
+      let out = cv.toDataURL('image/webp', 0.85);
+      if (!out.startsWith('data:image/webp')) out = cv.toDataURL('image/png');
+      resolve(out);
+    };
+    img.onerror = () => reject(new Error('That file is not an image the browser can read.'));
+    img.src = url;
+  });
 }
 
 // ---------- actions ----------
@@ -162,34 +198,35 @@ const val = id => document.getElementById(id)?.value;
 
 const actions = {
   sim(el) {
-    if (L.year !== S.viewYear) S.viewYear = L.year;
     const res = simulate(L, el.dataset.scope, el.dataset.comp || null);
+    S.viewYear = L.year;
+    S.day = null;
     if (res.stoppedAt) {
       const { match: m } = findMatch(L, res.stoppedAt);
-      toast(`Paused for a managed nation: ${N(m.away).name} vs ${N(m.home).name}. Enter the score or simulate it.`);
+      toast(`Paused for your nation: ${N(m.away).name} v ${N(m.home).name}. Enter the score or simulate it.`);
       commit({ keepModal: true });
-      openBox(res.stoppedAt);
+      openReport(res.stoppedAt);
       return;
     }
-    toast(res.played ? `${res.played} game${res.played === 1 ? '' : 's'} simulated${res.day ? ` from ${dayLabel(L.year, res.day, { weekday: false })}` : ''}.` : 'Nothing left to simulate.');
+    toast(res.played ? `${res.played} match${res.played === 1 ? '' : 'es'} played${res.day ? ` from ${dayLabel(L.year, res.day, { weekday: false })}` : ''}.` : 'Nothing left to play.');
     commit();
   },
   'sim-match'(el) {
     const { comp, match } = findMatch(L, el.dataset.id);
-    if (match.result) return openBox(match.id);
+    if (match.result) return openReport(match.id);
     simMatch(L, comp, match);
     commit();
   },
   box(el) {
     extraInnings = 0;
-    openBox(el.dataset.id);
+    openReport(el.dataset.id);
   },
   'close-modal'() {
     modal.close();
   },
   'add-inning'() {
     extraInnings++;
-    openBox(modalMatch);
+    openReport(modalMatch);
   },
   'save-score'(el) {
     const { comp, match } = findMatch(L, el.dataset.id);
@@ -214,16 +251,17 @@ const actions = {
     try {
       advanceYear(L);
       S.viewYear = L.year;
-      S.week = null;
-      toast(`Welcome to ${L.year}.`);
+      S.day = null;
+      S.release = null;
+      toast(`The ${L.year} season begins.`);
       location.hash = '#home';
       commit();
     } catch (e) {
       toast(e.message, 'error');
     }
   },
-  week(el) {
-    S.week = +el.dataset.week;
+  day(el) {
+    S.day = +el.dataset.day;
     render();
   },
   filter(el) {
@@ -238,16 +276,13 @@ const actions = {
     S.nationConfed = el.dataset.cf;
     render();
   },
-  nsort(el) {
-    S.nationSort = el.dataset.k;
+  'members-view'(el) {
+    S.membersView = el.dataset.v;
     render();
   },
-  'view-year'(el) {
-    S.viewYear = +el.dataset.year;
-    S.week = null;
-    S.eventId = null;
-    if (location.hash === el.dataset.to) render();
-    else location.hash = el.dataset.to;
+  'comp-tab'(el) {
+    S.compTab = el.dataset.tab;
+    render();
   },
   'friendly-form'() {
     openFriendly();
@@ -258,7 +293,8 @@ const actions = {
       const day = dt ? Math.round((Date.parse(dt) - Date.UTC(L.year, 0, 0)) / 86400000) : null;
       const m = addFriendly(L, val('fr-away'), val('fr-home'), { neutral: document.getElementById('fr-neutral').checked, day });
       modal.close();
-      toast(`Friendly added for ${dayLabel(L.year, m.day)}.`);
+      S.day = m.day;
+      toast(`Friendly arranged for ${dayLabel(L.year, m.day)}.`);
       commit();
     } catch (e) {
       toast(e.message, 'error');
@@ -268,12 +304,18 @@ const actions = {
     const c = el.dataset.code;
     const m = L.settings.managed;
     L.settings.managed = m.includes(c) ? m.filter(x => x !== c) : [...m, c];
-    toast(L.settings.managed.includes(c) ? `${N(c).name} is managed: bulk sims stop at its games.` : `${N(c).name} is no longer managed.`);
+    toast(L.settings.managed.includes(c) ? `You now manage ${N(c).name}: simulations stop at its matches.` : `You no longer manage ${N(c).name}.`);
     commit();
   },
-  'save-nation'(el) {
+  async 'save-nation'(el) {
     const n = N(el.dataset.code);
     const num = (id, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+val(id) || lo)));
+    try {
+      const img = await readFlag(document.getElementById('ed-flagimg')?.files[0]);
+      if (img) n.flagImg = img;
+    } catch (e) {
+      return toast(e.message, 'error');
+    }
     n.name = val('ed-name').trim() || n.name;
     n.city = val('ed-city').trim() || n.city;
     n.confed = val('ed-confed');
@@ -287,10 +329,16 @@ const actions = {
     toast('Saved.');
     commit();
   },
-  'add-nation'() {
+  'reset-flag'(el) {
+    delete N(el.dataset.code).flagImg;
+    commit();
+  },
+  async 'add-nation'() {
     try {
-      addNation(L, { code: val('nn-code'), name: val('nn-name')?.trim(), city: val('nn-city')?.trim(), confed: val('nn-confed'), overall: val('nn-ovr'), colors: [val('nn-c1'), val('nn-c2'), val('nn-c3')] });
-      toast('Nation added.');
+      const img = await readFlag(document.getElementById('nn-flag')?.files[0]);
+      addNation(L, { code: val('nn-code'), name: val('nn-name')?.trim(), city: val('nn-city')?.trim(), confed: val('nn-confed'), overall: val('nn-ovr') });
+      if (img) N(val('nn-code').toUpperCase().trim()).flagImg = img;
+      toast('Member association admitted.');
       commit();
     } catch (e) {
       toast(e.message, 'error');
@@ -330,7 +378,7 @@ const actions = {
     let nl = Math.max(4, Math.min(16, +val('st-nl') || 12));
     if (nl % 2) nl++;
     L.settings.nationsLeagueSize = nl;
-    toast('Saved. New values apply from the next game played.');
+    toast('Regulations saved. They apply from the next match played.');
     commit();
   },
   'save-hosts'() {
@@ -339,7 +387,7 @@ const actions = {
     document.querySelectorAll('[data-hostcity]').forEach(i => {
       if (i.value.trim()) L.hostCities[i.dataset.hostcity] = i.value.trim();
     });
-    toast('Hosts saved.');
+    toast('Hosts confirmed.');
     commit();
   },
   export() {
@@ -363,15 +411,31 @@ const actions = {
   'new-dynasty'(el) {
     if (!el.dataset.armed) {
       el.dataset.armed = '1';
-      el.textContent = 'Click again to replace this dynasty';
-      toast('This replaces your current save. Download or copy it first if you want to keep it.');
+      el.textContent = 'Click again to replace this federation';
+      toast('This replaces your current save. Download or copy it first to keep it.');
       return;
     }
     L = newLeague();
     S.viewYear = L.year;
+    S.day = null;
     bind();
     location.hash = '#home';
     commit();
+  },
+};
+
+const changeActions = {
+  'view-year'(el) {
+    S.viewYear = +el.value;
+    S.day = null;
+    render();
+  },
+  edition(el) {
+    location.hash = '#c-' + el.value;
+  },
+  release(el) {
+    S.release = +el.value;
+    render();
   },
 };
 
@@ -381,6 +445,7 @@ function loadInto(l) {
   L = l;
   saveLeague(L);
   S.viewYear = L.year;
+  S.day = null;
   bind();
   toast('Save loaded.');
   location.hash = '#home';
@@ -388,14 +453,13 @@ function loadInto(l) {
 }
 
 document.addEventListener('click', e => {
-  // A team link inside a clickable card navigates instead of opening the box score.
   const link = e.target.closest('a[href^="#"]');
-  if (link && link.closest('[data-act="box"]') && !link.matches('[data-act]')) {
+  if (link && !link.matches('[data-act]') && link.closest('[data-act="box"]')) {
     if (modal.open) modal.close();
     return;
   }
   const el = e.target.closest('[data-act]');
-  if (el) {
+  if (el && !el.matches('select')) {
     const fn = actions[el.dataset.act];
     if (fn) {
       e.preventDefault();
@@ -409,7 +473,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.matches('article.gc, .ts-row, .bgame')) actions.box(e.target);
+  if (e.key === 'Enter' && e.target.matches('.mr, .bgame')) actions.box(e.target);
   if (e.key === 'Enter' && modal.open && e.target.matches('.ls input, #r-inn')) {
     const btn = modal.querySelector('[data-act="save-score"]');
     if (btn) actions['save-score'](btn);
@@ -417,20 +481,29 @@ document.addEventListener('keydown', e => {
 });
 
 document.addEventListener('change', e => {
-  if (e.target.id === 'year-select') {
-    S.viewYear = +e.target.value;
-    S.week = null;
-    S.eventId = null;
-    if (location.hash.startsWith('#event-')) location.hash = '#events';
-    else render();
-  }
-  if (e.target.id === 'import-file' && e.target.files[0]) {
-    importLeague(e.target.files[0]).then(loadInto).catch(err => toast(err.message, 'error'));
-  }
+  const a = e.target.dataset?.actChange;
+  if (a && changeActions[a]) return changeActions[a](e.target);
+  if (e.target.id === 'import-file' && e.target.files[0]) importLeague(e.target.files[0]).then(loadInto).catch(err => toast(err.message, 'error'));
+});
+
+let searchT;
+document.addEventListener('input', e => {
+  if (e.target.id !== 'member-search') return;
+  S.search = e.target.value;
+  clearTimeout(searchT);
+  searchT = setTimeout(() => {
+    const pos = e.target.selectionStart;
+    render();
+    const box = document.getElementById('member-search');
+    if (box) {
+      box.focus();
+      box.setSelectionRange(pos, pos);
+    }
+  }, 150);
 });
 
 window.addEventListener('hashchange', () => {
   render();
-  if (location.hash !== '#settings-formula') window.scrollTo(0, 0);
+  window.scrollTo(0, 0);
 });
 render();

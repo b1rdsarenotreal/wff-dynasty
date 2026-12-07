@@ -163,3 +163,85 @@ export function recordBook(league) {
     totalGames: games.length,
   };
 }
+
+// ---------- Federation views ----------
+export const FAMILIES = [
+  { key: 'olympics', name: 'Olympic Softball Tournament', short: 'Olympics', every: 'Every four years (2024, 2028, …)' },
+  { key: 'worldcup', name: 'WFF World Cup', short: 'World Cup', every: 'Every four years (2022, 2026, …)' },
+  { key: 'nationsleague', name: 'WFF Nations League', short: 'Nations League', every: 'Every year' },
+  { key: 'confed', name: 'Confederation Championships', short: 'Confed Championships', every: 'Every odd year' },
+  { key: 'challenger', name: 'WFF Challenger Cup', short: 'Challenger Cup', every: 'Every year' },
+];
+
+/** Ranking position at every release (snapshot). */
+export function rankAt(snap, code) {
+  return Object.keys(snap.points).sort((a, b) => snap.points[b] - snap.points[a]).indexOf(code) + 1 || null;
+}
+
+export function rankStats(league, code) {
+  let hi = null, lo = null;
+  for (const h of league.rankHistory) {
+    const r = rankAt(h, code);
+    if (!r) continue;
+    if (!hi || r < hi.rank) hi = { rank: r, label: h.label };
+    if (!lo || r > lo.rank) lo = { rank: r, label: h.label };
+  }
+  return { hi, lo };
+}
+
+/** Releases spent at No. 1, per nation. */
+export function weeksAtTop(league) {
+  const out = {};
+  for (const h of league.rankHistory) {
+    const top = Object.keys(h.points).sort((a, b) => h.points[b] - h.points[a])[0];
+    out[top] = (out[top] || 0) + 1;
+  }
+  return out;
+}
+
+export function form(league, code, n = 10) {
+  return playedGames(league, (c, m) => m.away === code || m.home === code).slice(-n).map(g => ({ ...g, ...teamView(g.match, code) }));
+}
+
+/** Every edition a nation entered, by competition family. */
+export function tournamentRecord(league, code) {
+  const out = {};
+  for (const f of FAMILIES) out[f.key] = [];
+  for (const c of league.competitions) {
+    if (c.type === 'friendly' || !c.entrants.includes(code) || c.status === 'scheduled') continue;
+    const games = playedGames(league, (cc, m) => cc === c && (m.away === code || m.home === code));
+    const r = record(games, code);
+    out[c.type].push({ comp: c, ...r, finish: c.status === 'done' ? finishText(c, code) : 'In progress', place: c.placements.indexOf(code) });
+  }
+  return out;
+}
+
+/** Current holder of each title (confed titles per confederation). */
+export function titleHolders(league) {
+  const out = [];
+  for (const f of FAMILIES) {
+    if (f.key === 'confed') {
+      for (const cf of league.confeds) {
+        const c = league.competitions.filter(x => x.type === 'confed' && x.confed === cf.id && x.status === 'done').pop();
+        out.push({ family: f, confed: cf, comp: c || null });
+      }
+    } else {
+      const c = league.competitions.filter(x => x.type === f.key && x.status === 'done').pop();
+      out.push({ family: f, comp: c || null });
+    }
+  }
+  return out;
+}
+
+/** World Cup / Olympic appearances. */
+export function appearances(league) {
+  const out = {};
+  for (const c of league.competitions) {
+    if (c.type !== 'worldcup' && c.type !== 'olympics') continue;
+    for (const code of c.entrants) {
+      out[code] = out[code] || { code, worldcup: 0, olympics: 0 };
+      out[code][c.type]++;
+    }
+  }
+  return Object.values(out);
+}

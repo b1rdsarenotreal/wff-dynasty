@@ -1,0 +1,681 @@
+// Page views for the federation. Each returns an HTML string for #app.
+import {
+  yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
+  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo,
+} from './engine/league.js';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js';
+import { groupStandings } from './engine/tournament.js';
+import {
+  headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
+  tournamentRecord, titleHolders, appearances, weeksAtTop,
+} from './engine/records.js';
+import {
+  esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
+  rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
+} from './ui.js';
+
+let L, S;
+export function bindViews(league, state) {
+  L = league;
+  S = state;
+}
+const N = c => L.nations[c];
+const pct = (w, l) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, '') : '.000');
+const familyOf = k => FAMILIES.find(f => f.key === k);
+export function shortLabel(label) {
+  return label.replace(/^20(\d\d) /, "'$1 ").replace('Nations League', 'NL').replace('Challenger Cup', 'CC').replace('World Cup', 'WC').replace('Olympics', 'OG').replace(' Championship', '');
+}
+function yearPhase(y) {
+  if (isOlympicYear(y)) return 'Olympic year';
+  if (isWorldCupYear(y)) return 'World Cup year';
+  if (isConfedYear(y)) return 'Confederation Championships year';
+  return '';
+}
+function eventSpan(c) {
+  const days = c.matches.map(m => m.day);
+  const a = days.length ? Math.min(...days) : c.start;
+  let b = days.length ? Math.max(...days) : c.start;
+  if (c.status !== 'done') b = Math.max(b, c.type === 'nationsleague' ? c.start + 30 : c.start + (c.format.groups ? 3 + Math.log2(c.format.koSize || 2) : Math.log2(c.format.koSize || 2) - 1));
+  return [a, b];
+}
+function eventDates(c) {
+  const [a, b] = eventSpan(c).map(d => dayDate(c.year, d));
+  return a.mon === b.mon ? `${a.dom}–${b.dom} ${a.mon} ${c.year}` : `${a.dom} ${a.mon} – ${b.dom} ${b.mon} ${c.year}`;
+}
+function hostLine(c) {
+  if (c.type === 'nationsleague') return `${[...new Set(c.poolHosts.flat())].length} host cities · Finals in ${esc(N(c.finalsHost)?.city || '')}`;
+  if (c.type === 'friendly') return 'Various venues';
+  return c.host ? `${esc(c.city)}, ${esc(N(c.host).name)}` : '';
+}
+const PRESTIGE = ['olympics', 'worldcup', 'confed', 'nationsleague', 'challenger'];
+function featured(year) {
+  const cs = yearCompetitions(L, year);
+  const rank = c => PRESTIGE.indexOf(c.type);
+  const live = cs.filter(c => c.status === 'active').sort((a, b) => rank(a) - rank(b))[0];
+  if (live) return live;
+  const next = cs.filter(c => c.status === 'scheduled').sort((a, b) => a.start - b.start || rank(a) - rank(b))[0];
+  if (next) return next;
+  return cs.slice().sort((a, b) => rank(a) - rank(b))[0];
+}
+function prevRelease() {
+  const h = L.rankHistory;
+  if (h.length < 2) return {};
+  const prev = h[h.length - 2].points;
+  const out = {};
+  Object.keys(prev).sort((a, b) => prev[b] - prev[a]).forEach((c, i) => (out[c] = { rank: i + 1, pts: prev[c] }));
+  return out;
+}
+function formPills(code, n = 5) {
+  return `<span class="form">${form(L, code, n).map(f => `<i class="${f.won ? 'w' : 'l'}" title="${f.won ? 'W' : 'L'} ${f.f}-${f.a} vs ${esc(N(f.opp).name)}">${f.won ? 'W' : 'L'}</i>`).join('') || '<span class="muted small">—</span>'}</span>`;
+}
+const nextOf = { olympics: y => y + (4 - (y % 4) || 4), worldcup: y => y + ((6 - (y % 4)) % 4 || 4), confed: y => (y % 2 ? y + 2 : y + 1), nationsleague: y => y + 1, challenger: y => y + 1 };
+
+// ======================= OVERVIEW =======================
+export function home() {
+  const y = L.year;
+  const f = featured(y);
+  const d = nextDay(L);
+  const done = yearComplete(L);
+  const prev = prevRelease();
+  const top = rankingTable(L).slice(0, 10);
+  const lastDay = playedGames(L, c => c.year === y).slice(-1)[0];
+  const showDay = d != null ? d : lastDay?.match.day;
+  const dayGames = [];
+  if (showDay != null) for (const c of yearCompetitions(L, y, { friendlies: true })) for (const m of c.matches) if (m.day === showDay) dayGames.push({ comp: c, match: m });
+  const recent = playedGames(L, c => c.year === y).slice(-6).reverse();
+  const road = roadTo(L);
+  const holders = titleHolders(L);
+  return `
+  ${featureBanner(f)}
+  <div class="ov-grid">
+    <section class="card">
+      <div class="card-head"><h2>Match centre</h2><span class="muted">${showDay != null ? dayLabel(y, showDay) : ''}</span><a class="more" href="#matches">All matches →</a></div>
+      ${dayGames.length ? groupedMatches(dayGames) : done ? `<div class="empty">The ${y} international calendar is complete.<br><button class="btn gold" data-act="advance" style="margin-top:12px">Begin ${y + 1} ▶</button></div>` : `<div class="empty">${f ? `The ${esc(f.name)} opens ${dayLabel(y, f.start)}.` : ''}<br>The draw for each event is made on its opening day.</div>`}
+      ${recent.length && d != null ? `<h3 style="margin-top:18px">Latest results</h3><div class="mc-list">${recent.map(g => matchRow(g.comp, g.match, { showComp: true, showDate: true })).join('')}</div>` : ''}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>World Ranking</h2><a class="more" href="#ranking">Full ranking →</a></div>
+      <table class="wr-mini"><tbody>${top.map((n, i) => `<tr class="clickable" data-href="#nation-${n.code}"><td class="pos">${i + 1}</td><td>${moveArrow(prev[n.code] ? prev[n.code].rank - (i + 1) : 0)}</td><td>${team(n.code)}</td><td class="num b">${fmt(n.points, 2)}</td></tr>`).join('')}</tbody></table>
+      <p class="small muted" style="margin:10px 0 0">Latest release: ${esc(L.rankHistory[L.rankHistory.length - 1]?.label || '')}</p>
+    </section>
+  </div>
+  <div class="ov-grid" style="margin-top:16px">
+    ${road ? roadCard(road) : '<div></div>'}
+    <section class="card">
+      <div class="card-head"><h2>Title holders</h2><a class="more" href="#honours">Honours →</a></div>
+      <div class="holders">${holders.map(h => `<a class="holder" href="${h.comp ? `#c-${h.comp.id}` : `#family-${h.family.key}`}">${trophy(h.family.key, 34)}<span class="h-what">${esc(h.confed ? `${h.confed.short} Championship` : h.family.short)}<small>${h.comp ? h.comp.year : 'Not yet played'}</small></span>${h.comp ? team(h.comp.placements[0], { link: false }) : '<span class="muted">—</span>'}</a>`).join('')}</div>
+    </section>
+  </div>
+  <section class="card" style="margin-top:16px"><div class="card-head"><h2>News</h2></div>
+    <ul class="news">${L.log.slice(0, 8).map(e => `<li><span class="when">${e.day && e.day < 366 ? dayLabel(e.year, e.day, { weekday: false }) + ' ' : ''}${e.year}</span><span>${esc(e.text)}</span></li>`).join('') || '<li class="muted">The World Fastpitch Federation era begins in 2021.</li>'}</ul></section>`;
+}
+
+function featureBanner(c) {
+  if (!c) return '';
+  const [a] = eventSpan(c);
+  const d = nextDay(L);
+  let status;
+  if (c.status === 'done') status = `<div class="fb-champ">${trophy(c.type, 44)}<div><small>Champion</small><b>${esc(N(c.placements[0]).name)}</b></div>${flag(c.placements[0], 72)}</div>`;
+  else if (c.status === 'active') {
+    const played = c.matches.filter(m => m.result).length;
+    status = `<div class="fb-count"><span class="badge live">Live</span><b>${played}</b><span>of ${c.matches.length} matches played</span></div>`;
+  } else {
+    const days = d != null ? a - d : 0;
+    status = days > 0 ? `<div class="fb-count"><b>${days}</b><span>day${days === 1 ? '' : 's'} to go</span></div>` : '<div class="fb-count"><b>Today</b><span>Opening day</span></div>';
+  }
+  return `<section class="feature" style="--ec:${EVENT_COLORS[c.type]}">
+    <div class="fb-main">
+      <div class="fb-kicker">${esc(yearPhase(c.year))} · ${esc(compLabel(c))}</div>
+      <h1>${esc(c.name)}</h1>
+      <div class="fb-meta">${c.host ? flag(c.host, 28) : ''}<span>${hostLine(c)}</span><span class="dot">·</span><span>${eventDates(c)}</span><span class="dot">·</span><span>${c.entrants.length} nations</span></div>
+      <div class="row" style="margin-top:16px"><a class="btn gold" href="#c-${c.id}">Competition hub</a><a class="btn ghost-light" href="#competitions">${L.year} calendar</a></div>
+    </div>
+    ${status}
+  </section>`;
+}
+
+function roadCard(r) {
+  return `<section class="card road"><div class="card-head"><h2>Road to ${esc(r.isWC ? 'the World Cup' : 'the Olympics')} ${r.year}</h2>${r.final ? `<a class="more" href="#c-${r.comp.id}">Field confirmed →</a>` : ''}</div>
+    <p class="small muted" style="margin-top:0">${r.size} nations${r.host ? ` · host ${esc(N(r.host).name)} (${esc(r.city)}) qualifies automatically` : ''}.${r.final ? '' : ' Places not yet decided are projected from the world ranking.'}</p>
+    <div class="road-rows">${r.rows.map(row => `<div class="road-row"><span class="road-cf">${confBadge(row.confed.id)}<small>${row.slots} place${row.slots === 1 ? '' : 's'}</small></span><span class="road-picks">${row.picks.map(c => `<a class="qchip ${row.decided ? 'in' : 'proj'}" href="#nation-${c}">${flag(c, 20)}${esc(c)}</a>`).join('')}</span><span class="small ${row.decided ? 'good' : 'muted'}">${row.decided ? `Decided ${row.champ.year}` : row.champ ? (row.champ.status === 'active' ? 'Championship live' : `Championship from ${dayLabel(row.champ.year, row.champ.start, { weekday: false })}`) : 'Projected'}</span></div>`).join('')}
+    ${r.wild.length ? `<div class="road-row"><span class="road-cf"><span class="cbadge" style="--cc:#5d6078">Wildcard</span><small>by ranking</small></span><span class="road-picks">${r.wild.map(c => `<a class="qchip ${r.final ? 'in' : 'proj'}" href="#nation-${c}">${flag(c, 20)}${esc(c)}</a>`).join('')}</span><span class="small muted">Best-ranked of the rest</span></div>` : ''}</div>
+  </section>`;
+}
+
+function groupedMatches(games, opts = {}) {
+  const byComp = [];
+  for (const g of games) {
+    const last = byComp[byComp.length - 1];
+    if (last && last.comp === g.comp) last.games.push(g);
+    else byComp.push({ comp: g.comp, games: [g] });
+  }
+  return byComp.map(b => `<div class="mc-group"><div class="mc-head" style="--ec:${EVENT_COLORS[b.comp.type]}">${eventBadge(b.comp)}<a href="#c-${b.comp.id}">${esc(b.comp.name)}</a><span class="muted">${esc([...new Set(b.games.map(g => (g.match.venue ? g.match.venue.city : 'Neutral venue')))].join(' · '))}</span></div><div class="mc-list">${b.games.map(g => matchRow(g.comp, g.match, opts)).join('')}</div></div>`).join('');
+}
+
+// ======================= MATCH CENTRE =======================
+export function matches() {
+  const y = S.viewYear;
+  const comps = yearCompetitions(L, y, { friendlies: true });
+  const days = [...new Set(comps.flatMap(c => c.matches.map(m => m.day)))].sort((a, b) => a - b);
+  const nd = y === L.year ? nextDay(L) : null;
+  if (nd != null && !days.includes(nd)) {
+    days.push(nd);
+    days.sort((a, b) => a - b);
+  }
+  const day = S.day != null && days.includes(S.day) ? S.day : nd != null ? nd : days[days.length - 1];
+  const filt = S.filter || 'all';
+  const pass = (c, m) => {
+    if (filt === 'all') return true;
+    if (filt === 'top10') return worldRank(m.away) <= 10 || worldRank(m.home) <= 10;
+    if (filt === 'managed') return L.settings.managed.includes(m.away) || L.settings.managed.includes(m.home);
+    if (filt.startsWith('ev:')) return c.type === filt.slice(3);
+    if (filt.startsWith('cf:')) return N(m.away).confed === filt.slice(3) || N(m.home).confed === filt.slice(3);
+    return true;
+  };
+  const games = [];
+  for (const c of comps) for (const m of c.matches) if (m.day === day && pass(c, m)) games.push({ comp: c, match: m });
+  const total = comps.reduce((s, c) => s + c.matches.length, 0);
+  const final = comps.reduce((s, c) => s + c.matches.filter(m => m.result).length, 0);
+  const i = days.indexOf(day);
+  const opening = comps.filter(c => c.status === 'scheduled' && c.start === day);
+  const isCur = y === L.year;
+  const types = [...new Set(comps.map(c => c.type))];
+  const strip = days.map(d => {
+    const dd = dayDate(y, d);
+    const n = comps.reduce((s, c) => s + c.matches.filter(m => m.day === d).length, 0);
+    const allDone = n && comps.every(c => c.matches.filter(m => m.day === d).every(m => m.result));
+    return `<button class="day ${d === day ? 'active' : ''} ${allDone ? 'done' : ''} ${d === nd ? 'next' : ''}" data-act="day" data-day="${d}"><small>${dd.wd}</small><b>${dd.dom}</b><small>${dd.mon}</small></button>`;
+  }).join('');
+  return `
+  <div class="page-head"><h1>Match Centre</h1><span class="sub">${y} · ${final} of ${total} matches played</span><span class="spacer"></span>
+    <select data-act-change="view-year" aria-label="Year">${[...new Set(L.competitions.map(c => c.year))].sort((a, b) => b - a).map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    ${isCur ? '<button class="btn" data-act="friendly-form">+ Arrange a friendly</button>' : ''}</div>
+  ${days.length ? `<div class="daystrip-wrap"><button class="btn sm" data-act="day" data-day="${days[Math.max(0, i - 1)]}" aria-label="Previous match day">◀</button><div class="daystrip" id="daystrip">${strip}</div><button class="btn sm" data-act="day" data-day="${days[Math.min(days.length - 1, i + 1)]}" aria-label="Next match day">▶</button></div>` : ''}
+  <div class="filters">
+    ${[['all', 'All matches'], ['top10', 'Top-10 nations'], ...(L.settings.managed.length ? [['managed', '★ My nations']] : [])].map(([k, l]) => `<button class="fchip ${filt === k ? 'active' : ''}" data-act="filter" data-f="${k}">${l}</button>`).join('')}
+    <span class="fsep"></span>${types.map(t => `<button class="fchip ${filt === 'ev:' + t ? 'active' : ''}" data-act="filter" data-f="ev:${t}"><i class="sw" style="background:${EVENT_COLORS[t]}"></i>${EVENT_LABEL[t]}</button>`).join('')}
+    <span class="fsep"></span>${L.confeds.map(c => `<button class="fchip ${filt === 'cf:' + c.id ? 'active' : ''}" data-act="filter" data-f="cf:${c.id}">${esc(c.short)}</button>`).join('')}
+  </div>
+  <section class="card">
+    <div class="card-head"><h2>${day != null ? dayLabel(y, day) : 'No matches'}</h2><span class="muted">${games.length} match${games.length === 1 ? '' : 'es'}</span>
+      ${isCur && day === nd && !yearComplete(L) ? '<span class="more"><button class="btn primary sm" data-act="sim" data-scope="day">Play this match day</button></span>' : ''}</div>
+    ${opening.map(c => `<div class="hint" style="margin-bottom:10px">${eventBadge(c)} <b>${esc(c.name)}</b> opens today: ${hostLine(c)}. The draw is made with the world ranking on opening day.</div>`).join('')}
+    ${games.length ? groupedMatches(games) : `<div class="empty">${opening.length ? 'Matches appear once the draw is made. Play the day to begin.' : 'No matches for this filter.'}</div>`}
+  </section>`;
+}
+
+// ======================= COMPETITIONS =======================
+export function competitions() {
+  const y = S.viewYear;
+  const comps = yearCompetitions(L, y);
+  const years = [...new Set(L.competitions.map(c => c.year))].sort((a, b) => b - a);
+  const nd = y === L.year ? nextDay(L) : null;
+  return `
+  <div class="page-head"><h1>Competitions</h1><span class="sub">The WFF international calendar</span></div>
+  <section class="card">
+    <div class="card-head"><h2>${y} calendar</h2><span class="muted">${esc(yearPhase(y))}</span><span class="more"><select data-act-change="view-year" aria-label="Year">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select></span></div>
+    ${timeline(y, comps, nd)}
+    <div class="ed-list">${comps.map(c => `<a class="ed" href="#c-${c.id}" style="--ec:${EVENT_COLORS[c.type]}">${trophy(c.type, 30)}<span class="ed-main"><b>${esc(c.name)}</b><small>${hostLine(c)} · ${eventDates(c)}</small></span>${c.status === 'done' ? `<span class="ed-champ">${team(c.placements[0], { link: false })}</span>` : statusBadge(c)}</a>`).join('')}</div>
+  </section>
+  <div class="fam-grid">${FAMILIES.map(f => familyCard(f)).join('')}</div>`;
+}
+
+function familyCard(f) {
+  const eds = L.competitions.filter(c => c.type === f.key);
+  const done = eds.filter(c => c.status === 'done');
+  const last = done[done.length - 1];
+  const next = eds.find(c => c.status !== 'done');
+  const counts = {};
+  done.forEach(c => (counts[c.placements[0]] = (counts[c.placements[0]] || 0) + 1));
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return `<a class="card fam" href="#family-${f.key}" style="--ec:${EVENT_COLORS[f.key]}">
+    <div class="fam-top">${trophy(f.key, 52)}<div><h3>${esc(f.name)}</h3><small class="muted">${esc(f.every)}</small></div></div>
+    <dl>
+      <dt>Holder</dt><dd>${last ? (f.key === 'confed' ? 'One per confederation' : team(last.placements[0], { link: false })) : '—'}</dd>
+      <dt>Most titles</dt><dd>${best && f.key !== 'confed' ? `${team(best[0], { link: false })} <span class="muted">× ${best[1]}</span>` : '—'}</dd>
+      <dt>Next</dt><dd>${next ? `${next.year} · ${hostLine(next)}` : nextOf[f.key](L.year)}</dd>
+      <dt>Editions</dt><dd>${done.length}</dd>
+    </dl></a>`;
+}
+
+export function family(key) {
+  const f = familyOf(key);
+  if (!f) return '<div class="card empty">Competition not found.</div>';
+  const eds = L.competitions.filter(c => c.type === key).slice().reverse();
+  const medals = {};
+  eds.filter(c => c.status === 'done').forEach(c => c.placements.slice(0, 3).forEach((p, i) => ((medals[p] = medals[p] || [0, 0, 0])[i]++)));
+  const mrows = Object.entries(medals).sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || b[1][2] - a[1][2]);
+  return `
+  <section class="feature small" style="--ec:${EVENT_COLORS[key]}"><div class="fb-main"><div class="fb-kicker"><a href="#competitions">Competitions</a></div><h1>${esc(f.name)}</h1><div class="fb-meta"><span>${esc(f.every)}</span><span class="dot">·</span><span>${eds.filter(c => c.status === 'done').length} editions completed</span></div></div>${trophy(key, 84)}</section>
+  <div class="ov-grid">
+  <section class="card"><h2>Roll of honour</h2><div class="table-wrap"><table><thead><tr><th>Edition</th><th>Host</th><th>Champion</th><th>Final</th><th>Runner-up</th><th>Third</th></tr></thead><tbody>
+    ${eds.map(c => { const fin = c.matches.find(m => m.stage === 'Final' && m.result); return `<tr class="clickable" data-href="#c-${c.id}"><td class="b">${esc(c.type === 'confed' ? c.short.replace(' Championship', '') + ' ' + c.year : c.year)}</td><td>${c.host ? team(c.host, { link: false, size: 18 }) : c.type === 'nationsleague' ? `<span class="small">Finals: ${esc(N(c.finalsHost).city)}</span>` : ''}</td>${c.status === 'done' ? `<td>🥇 ${team(c.placements[0])}</td><td class="small">${fin ? `${Math.max(fin.result.away, fin.result.home)}–${Math.min(fin.result.away, fin.result.home)}${fin.result.extra ? ` (${fin.result.innings} inn.)` : ''}` : ''}</td><td>${team(c.placements[1], { size: 18 })}</td><td>${c.placements[2] ? team(c.placements[2], { size: 18 }) : ''}</td>` : `<td colspan="4">${statusBadge(c)}</td>`}</tr>`; }).join('')}
+  </tbody></table></div></section>
+  <section class="card"><h2>Medal table</h2>${mrows.length ? `<table><thead><tr><th>Nation</th><th class="num">🥇</th><th class="num">🥈</th><th class="num">🥉</th></tr></thead><tbody>${mrows.map(([c, m]) => `<tr><td>${team(c)}</td><td class="num b">${m[0]}</td><td class="num">${m[1]}</td><td class="num">${m[2]}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No completed editions yet.</p>'}</section>
+  </div>`;
+}
+
+// ======================= COMPETITION HUB =======================
+export function comp(id) {
+  const c = findCompetition(L, id);
+  if (!c) return '<div class="card empty">Competition not found.</div>';
+  if (c.status === 'scheduled' && c.year === L.year && nextDay(L) >= c.start) ensureStarted(L, c);
+  const editions = c.type === 'confed' ? L.competitions.filter(x => x.type === 'confed' && x.confed === c.confed) : L.competitions.filter(x => x.type === c.type);
+  const hasQual = c.type === 'worldcup' || c.type === 'olympics' || c.qualifiesFor;
+  const tabs = [['overview', 'Overview'], ['matches', 'Matches'], ...(c.groups.length && c.status !== 'scheduled' ? [['groups', c.format.pools ? 'Table' : 'Groups']] : []), ...(c.format.koSize ? [['bracket', 'Knockout']] : []), ...(hasQual ? [['qual', 'Qualification']] : [])];
+  const tab = S.compTab && tabs.some(t => t[0] === S.compTab) ? S.compTab : 'overview';
+  let body;
+  if (tab === 'matches') body = compMatches(c);
+  else if (tab === 'groups') body = compGroups(c);
+  else if (tab === 'bracket') body = `<section class="card">${c.koRounds.length ? bracket(c) : `<p class="muted">The top ${c.format.koSize} advance to the knockout stage after the ${c.format.pools ? 'preliminary round' : 'group stage'}.</p>`}</section>`;
+  else if (tab === 'qual') body = compQual(c);
+  else body = compOverview(c);
+  const isCur = c.year === L.year;
+  return `
+  <section class="feature small" style="--ec:${EVENT_COLORS[c.type]}">
+    <div class="fb-main"><div class="fb-kicker"><a href="#family-${c.type}">${esc(compLabel(c))}</a> · ${c.year}</div><h1>${esc(c.name)}</h1>
+      <div class="fb-meta">${c.host ? flag(c.host, 26) : ''}<span>${hostLine(c)}</span><span class="dot">·</span><span>${eventDates(c)}</span><span class="dot">·</span>${statusBadge(c)}</div></div>
+    <div class="fb-side">
+      <label class="ed-pick">Edition <select data-act-change="edition">${editions.slice().reverse().map(x => `<option value="${x.id}" ${x === c ? 'selected' : ''}>${x.year}</option>`).join('')}</select></label>
+      ${isCur && c.status !== 'done' && c.type !== 'friendly' ? `<div class="row"><button class="btn ghost-light" data-act="sim" data-scope="day" data-comp="${c.id}">Play next day</button><button class="btn gold" data-act="sim" data-scope="comp" data-comp="${c.id}">Play to the end</button></div>` : ''}
+    </div>
+  </section>
+  <nav class="tabs">${tabs.map(([k, l]) => `<button class="${k === tab ? 'active' : ''}" data-act="comp-tab" data-tab="${k}">${l}</button>`).join('')}</nav>
+  ${body}`;
+}
+
+function compOverview(c) {
+  const champ = c.status === 'done' ? c.placements[0] : null;
+  const fin = c.matches.find(m => m.stage === 'Final' && m.result);
+  const qkey = (c.type === 'worldcup' ? 'WC' : 'OG') + c.year;
+  const notes = L.qualificationNotes?.[qkey] || {};
+  const formatText = c.format.pools
+    ? `${c.entrants.length} nations play ${c.poolHosts.length} pool weeks (${c.poolHosts[0].length} pools a week) in host cities around the world, ${Math.round((c.entrants.length / c.poolHosts[0].length - 1) * c.poolHosts.length)} matches each, counted in one table. The top ${c.format.koSize} go to the Finals in ${esc(N(c.finalsHost).city)}; the host ${esc(N(c.finalsHost).name)} qualifies automatically. The last-placed nation is relegated to the Challenger Cup.`
+    : c.format.groups ? `${c.entrants.length} nations in ${c.format.groups} group${c.format.groups > 1 ? 's' : ''} of ${Math.round(c.entrants.length / c.format.groups)} play a round robin, then the top ${c.format.koSize} play a knockout${c.format.thirdPlace ? ' with gold and bronze medal games' : ''}.`
+      : `${c.entrants.length} nations in a single-elimination knockout.${c.type === 'challenger' ? ' The winner is promoted to the Nations League.' : ''}`;
+  const placings = c.status === 'done' ? `<section class="card"><h2>Final standings</h2><div class="table-wrap"><table><thead><tr><th>Pos.</th><th>Nation</th><th class="num">W-L</th><th class="num">RF-RA</th><th>Reached</th><th class="num">Ranking bonus</th>${c.qualifiesFor ? '<th></th>' : ''}</tr></thead><tbody>
+    ${c.placements.map((code, i) => { const r = record(playedGames(L, (cc, m) => cc === c && (m.away === code || m.home === code)), code); return `<tr><td class="pos">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td>${team(code)}</td><td class="num">${r.w}-${r.l}</td><td class="num">${r.rf}-${r.ra}</td><td>${esc(finishText(c, code))}</td><td class="num">${c.bonus[code] ? '+' + c.bonus[code] : ''}</td>${c.qualifiesFor ? `<td>${qualTag(c, code)}</td>` : ''}</tr>`; }).join('')}
+  </tbody></table></div></section>` : '';
+  const entrants = `<section class="card"><h2>${c.status === 'scheduled' ? 'Entered nations' : 'Participating nations'}</h2>${c.status === 'scheduled' ? `<p class="small muted">The draw is made on ${dayLabel(c.year, c.start)} using the world ranking that day.</p>` : ''}<div class="flag-grid">${c.entrants.map(code => `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>#${worldRank(code)}${notes[code] ? ` · ${esc(notes[code])}` : ''}</small></a>`).join('')}</div></section>`;
+  const venues = c.type === 'nationsleague'
+    ? `<section class="card"><h2>Host cities</h2><div class="venues">${c.poolHosts.map((w, i) => `<div class="venue"><small>Week ${i + 1} · from ${dayLabel(c.year, c.start + i * 7, { weekday: false })}</small>${w.map(h => `<span>${flag(h, 24)} ${esc(N(h).city)}</span>`).join('')}</div>`).join('')}<div class="venue gold"><small>Finals · from ${dayLabel(c.year, c.start + c.format.koStartOffset, { weekday: false })}</small><span>${flag(c.finalsHost, 24)} ${esc(N(c.finalsHost).city)}</span></div></div></section>`
+    : c.host ? `<section class="card"><h2>Venue</h2><div class="venue-big">${flag(c.host, 72)}<div><b>${esc(c.city)}</b><span>${esc(N(c.host).name)}</span><small class="muted">${eventDates(c)}</small></div></div></section>` : '';
+  return `
+  ${champ ? `<section class="champion" style="--tc:${teamColors(champ).main}"><div class="ch-flag">${flag(champ, 132)}</div><div class="ch-text"><small>${esc(c.name)} champion</small><h2>${esc(N(champ).name)}</h2><p>${fin ? `Won the gold medal game ${Math.max(fin.result.away, fin.result.home)}–${Math.min(fin.result.away, fin.result.home)} against ${esc(N(c.placements[1]).name)}` : `Runner-up: ${esc(N(c.placements[1]).name)}`}${c.placements[2] ? ` · Bronze: ${esc(N(c.placements[2]).name)}` : ''}</p></div>${trophy(c.type, 96)}</section>` : ''}
+  <div class="ov-grid">
+    <section class="card"><h2>Format</h2><p>${formatText}</p>
+      <p class="small muted">World ranking weight: ×${L.settings.importance[c.type].group} in ${c.format.pools ? 'the preliminary round' : 'groups'}, ×${L.settings.importance[c.type].ko} in knockouts. Placement bonus: ${(L.settings.bonus[c.type] || []).slice(0, 4).map((b, i) => `${['1st', '2nd', '3rd', '4th'][i]} +${b}`).join(', ') || 'none'}.</p></section>
+    ${venues || '<div></div>'}
+  </div>
+  ${placings}${entrants}`;
+}
+
+function compMatches(c) {
+  const days = {};
+  c.matches.forEach(m => (days[m.day] = days[m.day] || []).push(m));
+  const keys = Object.keys(days).map(Number).sort((a, b) => a - b);
+  if (!keys.length) return '<section class="card empty">Matches are scheduled when the draw is made on opening day.</section>';
+  return `<section class="card">${keys.map(d => `<div class="day-group"><div class="day-title">${dateBlock(c.year, d)}<div><b>${dayLabel(c.year, d)}</b><small class="muted">${esc([...new Set(days[d].map(m => m.stage))].join(' · '))}</small></div></div><div class="mc-list">${days[d].map(m => matchRow(c, m)).join('')}</div></div>`).join('')}</section>`;
+}
+
+function standingsTable(c, gi, { cut = 0 } = {}) {
+  const t = groupStandings(L, c, gi);
+  return `<div class="table-wrap"><table class="std"><thead><tr><th>Pos.</th><th>Nation</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">PCT</th><th class="num">RF</th><th class="num">RA</th><th class="num">RD</th><th>Last 5</th></tr></thead><tbody>
+    ${t.map((r, i) => `<tr class="${i + 1 === cut ? 'cutline' : ''} ${i < cut ? 'q' : ''}"><td class="pos">${r.pos}</td><td>${team(r.code)}</td><td class="num">${r.gp}</td><td class="num b">${r.w}</td><td class="num">${r.l}</td><td class="num">${pct(r.w, r.l)}</td><td class="num">${r.rf}</td><td class="num">${r.ra}</td><td class="num ${r.rd > 0 ? 'good' : r.rd < 0 ? 'bad' : ''}">${r.rd > 0 ? '+' : ''}${r.rd}</td><td>${groupForm(c, gi, r.code)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function groupForm(c, gi, code) {
+  const ms = c.matches.filter(m => m.group === gi && m.result && (m.away === code || m.home === code)).sort((a, b) => a.day - b.day).slice(-5);
+  return `<span class="form">${ms.map(m => { const t = teamView(m, code); return `<i class="${t.won ? 'w' : 'l'}">${t.won ? 'W' : 'L'}</i>`; }).join('')}</span>`;
+}
+
+function compGroups(c) {
+  const cut = c.format.pools ? c.format.koSize : Math.max(1, Math.floor((c.format.koSize || 0) / Math.max(1, c.groups.length)));
+  return `<div class="${c.groups.length > 1 ? 'groups' : ''}">${c.groups.map((g, gi) => `<section class="card"><h2>${esc(g.name)}</h2>${standingsTable(c, gi, { cut })}${c.format.pools ? '<p class="small muted">Above the gold line: qualified for the Finals. The last-placed nation is relegated.</p>' : ''}</section>`).join('')}</div>
+    <p class="small muted">Ranked by wins, then head-to-head between two tied nations, run difference and fewest runs allowed.</p>`;
+}
+
+function compQual(c) {
+  if (c.qualifiesFor) {
+    const host = L.hosts[c.qualifiesFor];
+    const slots = (c.qualifiesFor.startsWith('WC') ? L.settings.worldCupSlots : L.settings.olympicSlots)[c.confed] || 0;
+    return `<section class="card"><h2>Qualification for the ${c.qualifiesFor.startsWith('WC') ? 'World Cup' : 'Olympics'} ${c.qualifiesFor.slice(2)}</h2><p>The top ${slots} ${esc(L.confeds.find(x => x.id === c.confed)?.short)} nation${slots === 1 ? '' : 's'} qualify${host && N(host)?.confed === c.confed ? `, not counting the host ${esc(N(host).name)}, who is already in` : ''}.</p>
+      ${c.status === 'done' ? `<div class="flag-grid">${c.placements.map(code => (qualTag(c, code) ? `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>${qualTag(c, code)}</small></a>` : '')).join('')}</div>` : '<p class="muted">Decided when the championship ends.</p>'}</section>`;
+  }
+  const key = (c.type === 'worldcup' ? 'WC' : 'OG') + c.year;
+  const notes = L.qualificationNotes?.[key] || {};
+  const by = {};
+  c.entrants.forEach(code => {
+    const k = (notes[code] || 'Other').split(' #')[0];
+    (by[k] = by[k] || []).push(code);
+  });
+  return `<section class="card"><h2>How the ${c.entrants.length} nations qualified</h2><div class="road-rows">${Object.entries(by).map(([k, codes]) => `<div class="road-row"><span class="road-cf"><b>${esc(k)}</b><small>${codes.length}</small></span><span class="road-picks">${codes.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}${(notes[code] || '').includes('#') ? ` <small class="muted">${esc(notes[code].split(' ')[1])}</small>` : ''}</a>`).join('')}</span><span></span></div>`).join('')}</div></section>`;
+}
+
+function qualTag(c, code) {
+  if (!c.qualifiesFor) return '';
+  const target = L.competitions.find(x => (x.type === 'worldcup' || x.type === 'olympics') && `${x.type === 'worldcup' ? 'WC' : 'OG'}${x.year}` === c.qualifiesFor);
+  if (target) return target.entrants.includes(code) ? '<span class="badge done">Qualified</span>' : '';
+  const slots = (c.qualifiesFor.startsWith('WC') ? L.settings.worldCupSlots : L.settings.olympicSlots)[c.confed] || 0;
+  const host = L.hosts[c.qualifiesFor];
+  if (code === host) return '<span class="badge gold">Host</span>';
+  return c.placements.filter(x => x !== host).indexOf(code) < slots ? '<span class="badge done">Qualifies</span>' : '';
+}
+
+// ======================= WORLD RANKING =======================
+export function ranking() {
+  const hist = L.rankHistory;
+  const ri = S.release != null && S.release < hist.length ? S.release : hist.length - 1;
+  const rel = hist[ri];
+  const prevRel = hist[ri - 1];
+  const cf = S.rankConfed;
+  const isLive = ri === hist.length - 1;
+  const pts = isLive ? Object.fromEntries(Object.values(L.nations).map(n => [n.code, n.points])) : rel.points;
+  const order = Object.keys(pts).filter(c => N(c)).sort((a, b) => pts[b] - pts[a]);
+  const prevOrder = prevRel ? Object.keys(prevRel.points).sort((a, b) => prevRel.points[b] - prevRel.points[a]) : [];
+  const list = order.filter(c => !cf || N(c).confed === cf);
+  const movers = prevRel ? order.filter(c => prevOrder.includes(c)).map(c => ({ c, d: prevOrder.indexOf(c) + 1 - (order.indexOf(c) + 1) })).sort((a, b) => b.d - a.d) : [];
+  const top = order.slice(0, 8);
+  const palette = ['#16133d', '#c8233a', '#e0a800', '#1e5bd8', '#0f8a7a', '#6a1b9a', '#c4452a', '#5d6078'];
+  const series = top.map((c, i) => ({ code: c, color: palette[i], points: hist.slice(0, ri + 1).map(h => rankAt(h, c)) }));
+  return `
+  <div class="page-head"><h1>WFF World Ranking</h1><span class="sub">Women's fastpitch · ${order.length} member associations</span><span class="spacer"></span>
+    <label class="field inline">Release <select data-act-change="release">${hist.map((h, i) => `<option value="${i}" ${i === ri ? 'selected' : ''}>${esc(h.label)}</option>`).reverse().join('')}</select></label></div>
+  <div class="chips"><button class="chip ${!cf ? 'active' : ''}" data-act="rank-confed" data-cf="">World</button>${L.confeds.map(c => `<button class="chip ${cf === c.id ? 'active' : ''}" data-act="rank-confed" data-cf="${c.id}">${esc(c.short)}</button>`).join('')}</div>
+  <div class="rank-layout">
+    <section class="card"><div class="table-wrap"><table class="wr"><thead><tr><th class="c">Rank</th><th></th><th>Team</th><th class="num">Total points</th><th class="num">Previous points</th><th class="num">+/−</th><th>Confederation</th></tr></thead><tbody>
+      ${list.map(c => {
+        const r = order.indexOf(c) + 1;
+        const pr = prevOrder.indexOf(c) + 1;
+        const pp = prevRel?.points[c];
+        const d = pp != null ? pts[c] - pp : 0;
+        return `<tr class="clickable" data-href="#nation-${c}"><td class="pos big">${r}</td><td>${moveArrow(pr ? pr - r : 0)}</td><td>${team(c, { size: 30 })}</td><td class="num b">${fmt(pts[c], 2)}</td><td class="num muted">${pp != null ? fmt(pp, 2) : '—'}</td><td class="num ${d > 0 ? 'good' : d < 0 ? 'bad' : 'muted'}">${d ? signed(d) : '—'}</td><td>${confBadge(N(c).confed)}</td></tr>`;
+      }).join('')}
+    </tbody></table></div></section>
+    <aside>
+      <section class="card"><h3>This release</h3><p class="rel-name">${esc(rel.label)}</p><p class="small muted" style="margin:0">A new release comes out after every tournament and at year end.${isLive ? ' Points shown are live, including matches since this release.' : ''}</p></section>
+      ${movers.some(x => x.d) ? `<section class="card"><h3>Biggest movers</h3><ul class="movers">${movers.slice(0, 3).filter(x => x.d > 0).map(x => `<li>${team(x.c, { size: 20 })}<span class="move up">▲ ${x.d}</span></li>`).join('')}${movers.slice(-3).reverse().filter(x => x.d < 0).map(x => `<li>${team(x.c, { size: 20 })}<span class="move down">▼ ${-x.d}</span></li>`).join('')}</ul></section>` : ''}
+      <section class="card"><h3>Top 8 over time</h3>${rankChart(series, hist.slice(0, ri + 1).map(h => shortLabel(h.label)), { maxRank: 12, w: 460, h: 300 })}
+        <div class="legend">${series.map(s => `<span style="--c:${s.color}"><i></i>${esc(N(s.code).name)}</span>`).join('')}</div></section>
+      <section class="card"><h3>How the ranking is calculated</h3>
+        <p class="formula">P = P<sub>before</sub> + I × (W − W<sub>e</sub>)</p>
+        <ul class="small explain">
+          <li><b>W<sub>e</sub></b>, the expected result = 1 / (10<sup>−dr/${L.settings.rankingDivisor}</sup> + 1), where dr is the points gap.</li>
+          <li><b>W</b> rewards the score: a run-rule or 7+ run win is 1.0, 4–6 runs 0.9, 2–3 runs 0.8, 1 run 0.7 and an extra-inning win 0.65. The loser takes the rest.</li>
+          <li><b>I</b>, the match importance, runs from ${L.settings.importance.friendly.group} for friendlies to ${L.settings.importance.olympics.ko} for Olympic knockout games.</li>
+          <li>${L.settings.noLossInKnockouts ? 'Knockout losers at final tournaments keep their points.' : 'Knockout losers lose points as in any match.'}</li>
+          <li><b>Placement bonuses</b> count in full this year and next, then at ${BONUS_WEIGHTS[2] * 100}% and ${BONUS_WEIGHTS[3] * 100}%.</li>
+        </ul><a class="small" href="#office">Ranking regulations →</a></section>
+    </aside>
+  </div>`;
+}
+
+// ======================= MEMBERS =======================
+export function members() {
+  const q = (S.search || '').toLowerCase();
+  const cf = S.nationConfed;
+  const view = S.membersView || 'cards';
+  const all = rankingTable(L).filter(n => (!cf || n.confed === cf) && (!q || n.name.toLowerCase().includes(q) || n.code.toLowerCase().includes(q)));
+  const ttl = {};
+  titles(L).forEach(t => (ttl[t.code] = t));
+  const groups = cf ? [L.confeds.find(c => c.id === cf)] : L.confeds;
+  const body = view === 'table'
+    ? `<section class="card"><div class="table-wrap"><table><thead><tr><th class="c">Rank</th><th>Nation</th><th>Confed</th><th>Home</th><th class="num">Overall</th><th class="num">Bat</th><th class="num">Pitch</th><th class="num">Field</th><th class="num">Points</th><th>Form</th><th>Honours</th></tr></thead><tbody>
+      ${all.map(n => `<tr class="clickable" data-href="#nation-${n.code}"><td class="pos">${worldRank(n.code)}</td><td>${team(n.code)}</td><td>${confBadge(n.confed)}</td><td class="muted">${esc(n.city)}</td><td class="num b">${overall(n)}</td><td class="num">${n.rating.off}</td><td class="num">${n.rating.pit}</td><td class="num">${n.rating.def}</td><td class="num">${fmt(n.points, 0)}</td><td>${formPills(n.code)}</td><td class="small">${ttl[n.code] ? honourText(ttl[n.code]) : ''}</td></tr>`).join('')}
+    </tbody></table></div></section>`
+    : groups.map(g => {
+      const ms = all.filter(n => n.confed === g.id);
+      if (!ms.length) return '';
+      return `<section class="card"><div class="card-head">${confBadge(g.id)}<h2>${esc(g.name)}</h2><span class="muted">${ms.length} member${ms.length === 1 ? '' : 's'}</span></div><div class="member-grid">${ms.map(n => `<a class="member" href="#nation-${n.code}">${flag(n.code, 72)}<span class="m-name">${esc(n.name)}${L.settings.managed.includes(n.code) ? ' <span class="star">★</span>' : ''}</span><span class="m-meta"><b>#${worldRank(n.code)}</b> · ${fmt(n.points, 0)} pts</span>${ttl[n.code] ? `<span class="m-hon">${honourIcons(ttl[n.code])}</span>` : ''}</a>`).join('')}</div></section>`;
+    }).join('');
+  return `
+  <div class="page-head"><h1>Member Associations</h1><span class="sub">${Object.keys(L.nations).length} national federations in ${L.confeds.length} confederations</span></div>
+  <div class="toolbar">
+    <div class="chips"><button class="chip ${!cf ? 'active' : ''}" data-act="nation-confed" data-cf="">All</button>${L.confeds.map(c => `<button class="chip ${cf === c.id ? 'active' : ''}" data-act="nation-confed" data-cf="${c.id}">${esc(c.short)}</button>`).join('')}</div>
+    <input type="search" id="member-search" placeholder="Find a nation" value="${esc(S.search || '')}" aria-label="Find a nation">
+    <div class="seg"><button class="${view === 'cards' ? 'active' : ''}" data-act="members-view" data-v="cards">Flags</button><button class="${view === 'table' ? 'active' : ''}" data-act="members-view" data-v="table">Table</button></div>
+  </div>
+  <div id="member-body">${body || '<div class="card empty">No nation matches that search.</div>'}</div>
+  <details class="card"><summary><b>Admit a new member association</b></summary><div class="form-grid" style="margin-top:12px">
+    <label class="field">Code<input id="nn-code" maxlength="3" placeholder="JAM"></label>
+    <label class="field">Name<input id="nn-name" placeholder="Jamaica"></label>
+    <label class="field">Home city<input id="nn-city" placeholder="Kingston"></label>
+    <label class="field">Confederation<select id="nn-confed">${L.confeds.map(c => `<option value="${c.id}">${esc(c.short)}</option>`).join('')}</select></label>
+    <label class="field">Strength (10–99)<input id="nn-ovr" type="number" value="40"></label>
+    <label class="field">Flag image<input type="file" id="nn-flag" accept="image/*"></label>
+    <button class="btn primary" data-act="add-nation">Admit</button></div>
+    <p class="small muted">No flag image? The nation gets a striped flag in colors you can change on its Edit tab.</p></details>`;
+}
+function honourText(t) {
+  return [t.olympics && `${t.olympics}× Olympic gold`, t.worldcup && `${t.worldcup}× World Cup`, t.nationsleague && `${t.nationsleague}× Nations League`, t.confed && `${t.confed}× confed`].filter(Boolean).join(' · ');
+}
+function honourIcons(t) {
+  return [['olympics', t.olympics], ['worldcup', t.worldcup], ['nationsleague', t.nationsleague], ['confed', t.confed]].filter(x => x[1]).map(([k, v]) => `<span title="${familyOf(k).short}">${trophy(k, 16)}${v}</span>`).join('');
+}
+
+// ======================= NATION PROFILE =======================
+export function nation(code, tab = 'overview') {
+  const n = N(code);
+  if (!n) return '<div class="card empty">Nation not found.</div>';
+  const rank = worldRank(code);
+  const rs = rankStats(L, code);
+  const managed = L.settings.managed.includes(code);
+  const tabs = [['overview', 'Overview'], ['matches', 'Matches'], ['record', 'Tournament record'], ['h2h', 'Head-to-head'], ['edit', 'Edit']];
+  if (!tabs.some(t => t[0] === tab)) tab = 'overview';
+  const body = { overview: nationOverview, matches: nationMatches, record: nationRecord, h2h: nationH2H, edit: nationEdit }[tab](code);
+  const cfObj = L.confeds.find(c => c.id === n.confed);
+  return `
+  <section class="profile" style="--tc:${teamColors(code).main}">
+    <div class="pf-flag">${flag(code, 168)}</div>
+    <div class="pf-main"><div class="pf-kicker">${confBadge(n.confed)} <span>${esc(cfObj?.name || '')}</span></div><h1>${esc(n.name)}</h1>
+      <div class="pf-meta"><span>${esc(n.code)}</span><span class="dot">·</span><span>${esc(n.city)}</span><span class="dot">·</span><span>Team strength ${overall(n)}</span></div>
+      <div class="row" style="margin-top:14px"><button class="btn ${managed ? 'gold' : 'ghost-light'}" data-act="toggle-managed" data-code="${code}">${managed ? '★ You manage this nation' : '☆ Manage this nation'}</button></div></div>
+    <div class="pf-rank"><small>World Ranking</small><b>${rank}</b><span>${fmt(n.points, 2)} pts</span><div class="pf-hilo"><span>Highest <b>${rs.hi ? Math.min(rs.hi.rank, rank) : rank}</b></span><span>Lowest <b>${rs.lo ? Math.max(rs.lo.rank, rank) : rank}</b></span></div></div>
+  </section>
+  <nav class="tabs">${tabs.map(([k, l]) => `<a href="#nation-${code}${k === 'overview' ? '' : '-' + k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</nav>
+  ${body}`;
+}
+
+function nationOverview(code) {
+  const n = N(code);
+  const all = record(playedGames(L, (c, m) => m.away === code || m.home === code), code);
+  const app = appearances(L).find(a => a.code === code) || { worldcup: 0, olympics: 0 };
+  const t = titles(L).find(x => x.code === code);
+  const upcoming = [];
+  for (const c of yearCompetitions(L, L.year, { friendlies: true })) for (const m of c.matches) if (!m.result && (m.away === code || m.home === code)) upcoming.push({ comp: c, match: m });
+  upcoming.sort((a, b) => a.match.day - b.match.day);
+  const entered = yearCompetitions(L).filter(c => c.entrants.includes(code) && c.status === 'scheduled');
+  const hist = L.rankHistory;
+  const series = [{ code, color: teamColors(code).main, titles: hist.map(h => h.label), points: hist.map(h => rankAt(h, code)) }];
+  const recent = form(L, code, 8).reverse();
+  return `
+  <div class="stat-row">
+    <div><b>${all.w}-${all.l}</b><small>All-time W-L</small></div>
+    <div><b>${pct(all.w, all.l)}</b><small>Win pct.</small></div>
+    <div><b>${app.olympics}</b><small>Olympic appearances</small></div>
+    <div><b>${app.worldcup}</b><small>World Cup appearances</small></div>
+    <div><b>${t ? t.olympics + t.worldcup + t.nationsleague + t.confed + t.challenger : 0}</b><small>Titles</small></div>
+    <div>${formPills(code, 5)}<small>Last 5</small></div>
+  </div>
+  <div class="ov-grid">
+    <section class="card"><h2>Fixtures</h2>
+      ${upcoming.length ? `<div class="mc-list">${upcoming.slice(0, 6).map(g => matchRow(g.comp, g.match, { showComp: true, showDate: true })).join('')}</div>` : entered.length ? '' : '<p class="muted">No fixtures scheduled.</p>'}
+      ${entered.length ? `<ul class="news">${entered.map(c => `<li><span class="when">${dayLabel(c.year, c.start, { weekday: false })}</span><span>${eventBadge(c)} Entered in the <a href="#c-${c.id}">${esc(c.name)}</a> · ${hostLine(c)}</span></li>`).join('')}</ul>` : ''}
+      <h2 style="margin-top:18px">Recent results</h2>
+      ${recent.length ? `<div class="mc-list">${recent.map(g => matchRow(g.comp, g.match, { showComp: true, showDate: true })).join('')}</div>` : '<p class="muted">No matches played yet.</p>'}
+    </section>
+    <div class="stack">
+      <section class="card"><h2>Team strength</h2>${ratingBars(n)}<p class="small muted">The tick marks the start of ${L.year}. Strength drifts toward the program's potential (${Math.round(n.potential)}) between seasons.</p></section>
+      <section class="card"><h2>Ranking history</h2>${rankChart(series, hist.map(h => shortLabel(h.label)), { w: 520, h: 260 })}</section>
+      <section class="card"><h2>Honours</h2>${t ? `<div class="hon-list">${[['olympics', t.olympics, 'Olympic gold'], ['worldcup', t.worldcup, 'World Cup'], ['nationsleague', t.nationsleague, 'Nations League'], ['confed', t.confed, 'Confederation title'], ['challenger', t.challenger, 'Challenger Cup']].filter(x => x[1]).map(([k, v, l]) => `<div>${trophy(k, 36)}<b>${v}</b><span>${l}${v > 1 && !l.endsWith('gold') ? 's' : ''}</span></div>`).join('')}</div>` : '<p class="muted">No titles yet.</p>'}</section>
+    </div>
+  </div>`;
+}
+
+function nationMatches(code) {
+  const years = [...new Set(L.competitions.map(c => c.year))].sort((a, b) => b - a);
+  const y = S.viewYear;
+  const games = [];
+  for (const c of yearCompetitions(L, y, { friendlies: true })) for (const m of c.matches) if (m.away === code || m.home === code) games.push({ comp: c, match: m });
+  games.sort((a, b) => a.match.day - b.match.day);
+  const r = record(games.filter(g => g.match.result), code);
+  return `<section class="card"><div class="card-head"><h2>${y} matches</h2><span class="muted">${r.w}-${r.l} · ${r.rf}-${r.ra} runs</span><span class="more"><select data-act-change="view-year" aria-label="Year">${years.map(v => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select></span></div>
+    ${games.length ? groupedMatches(games, { showDate: true }) : '<p class="muted">No matches this year.</p>'}</section>`;
+}
+
+function nationRecord(code) {
+  const tr = tournamentRecord(L, code);
+  return FAMILIES.map(f => {
+    const rows = tr[f.key];
+    const best = rows.filter(r => r.place >= 0 && r.comp.status === 'done').sort((a, b) => a.place - b.place)[0];
+    return `<section class="card"><div class="card-head">${trophy(f.key, 30)}<h2>${esc(f.name)}</h2><span class="muted">${rows.length} appearance${rows.length === 1 ? '' : 's'}${best ? ` · best: ${esc(finishText(best.comp, code))}` : ''}</span></div>
+      ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Edition</th><th>Host</th><th>Result</th><th class="num">Position</th><th class="num">W-L</th><th class="num">RF-RA</th></tr></thead><tbody>${rows.slice().reverse().map(r => `<tr class="clickable ${r.place === 0 ? 'gold-row' : ''}" data-href="#c-${r.comp.id}"><td class="b">${r.comp.year}</td><td>${r.comp.host ? team(r.comp.host, { link: false, size: 18 }) : r.comp.type === 'nationsleague' ? '<span class="small muted">Several</span>' : ''}</td><td>${r.place >= 0 && r.place < 3 && r.comp.status === 'done' ? ['🥇 ', '🥈 ', '🥉 '][r.place] : ''}${esc(r.finish)}</td><td class="num">${r.place >= 0 ? `${r.place + 1} / ${r.comp.entrants.length}` : '—'}</td><td class="num">${r.w}-${r.l}</td><td class="num">${r.rf}-${r.ra}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Has not taken part yet.</p>'}</section>`;
+  }).join('');
+}
+
+function nationH2H(code) {
+  const rows = headToHead(L, code);
+  return `<section class="card"><h2>Head-to-head</h2>${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Opponent</th><th>Confed</th><th class="num">Played</th><th class="num">W</th><th class="num">L</th><th class="num">RF</th><th class="num">RA</th><th>Last meeting</th></tr></thead><tbody>
+    ${rows.map(r => { const lm = r.last; const t = teamView(lm.match, code); return `<tr><td>${team(r.opp, { rank: true })}</td><td>${confBadge(N(r.opp).confed)}</td><td class="num">${r.w + r.l}</td><td class="num b ${r.w > r.l ? 'good' : ''}">${r.w}</td><td class="num ${r.l > r.w ? 'bad' : ''}">${r.l}</td><td class="num">${r.rf}</td><td class="num">${r.ra}</td><td><a href="#" data-act="box" data-id="${lm.match.id}">${t.won ? 'Won' : 'Lost'} ${t.f}-${t.a}</a> <span class="muted small">${lm.comp.year} ${esc(lm.comp.type === 'confed' ? lm.comp.short : EVENT_LABEL[lm.comp.type])}</span></td></tr>`; }).join('')}
+  </tbody></table></div>` : '<p class="muted">No matches played yet.</p>'}</section>`;
+}
+
+function nationEdit(code) {
+  const n = N(code);
+  const cols = n.flag.colors;
+  return `<section class="card"><h2>Federation records</h2>
+    <div class="form-grid">
+      <label class="field">Name<input id="ed-name" value="${esc(n.name)}"></label>
+      <label class="field">Home city<input id="ed-city" value="${esc(n.city)}"></label>
+      <label class="field">Confederation<select id="ed-confed">${L.confeds.map(c => `<option value="${c.id}" ${c.id === n.confed ? 'selected' : ''}>${esc(c.short)}</option>`).join('')}</select></label>
+      <label class="field">Batting<input id="ed-off" type="number" min="10" max="99" value="${n.rating.off}"></label>
+      <label class="field">Pitching<input id="ed-pit" type="number" min="10" max="99" value="${n.rating.pit}"></label>
+      <label class="field">Fielding<input id="ed-def" type="number" min="10" max="99" value="${n.rating.def}"></label>
+      <label class="field">Potential<input id="ed-pot" type="number" min="10" max="99" value="${Math.round(n.potential)}"></label>
+      <label class="field">Match points<input id="ed-elo" type="number" step="0.01" value="${n.elo}"></label>
+    </div>
+    <h3 style="margin-top:18px">Flag</h3>
+    <div class="row">${flag(code, 96)}<label class="field">Upload a flag image<input type="file" id="ed-flagimg" accept="image/*"></label>${n.flagImg ? `<button class="btn sm" data-act="reset-flag" data-code="${code}">Use the standard flag</button>` : ''}</div>
+    <details style="margin-top:10px"><summary class="muted small">Team colors (used for accents)</summary><div class="row" style="margin-top:8px">${[0, 1, 2].map(i => `<input type="color" id="ed-c${i}" value="${esc(cols[i] || '#ffffff')}">`).join('')}<select id="ed-orient">${[['h', 'Horizontal stripes'], ['v', 'Vertical stripes'], ['d', 'Disc on a field']].map(([k, l]) => `<option value="${k}" ${n.flag.orient === k ? 'selected' : ''}>${l}</option>`).join('')}</select><label class="check small"><input type="checkbox" id="ed-two" ${cols.length < 3 ? 'checked' : ''}>2 colors</label></div></details>
+    <div class="row" style="margin-top:16px"><button class="btn primary" data-act="save-nation" data-code="${code}">Save changes</button><span class="muted small">A confederation change counts from the next year's draws.</span></div>
+  </section>`;
+}
+
+// ======================= CONFEDERATIONS =======================
+export function confeds() {
+  const latest = id => L.competitions.filter(c => c.type === 'confed' && c.confed === id && c.status === 'done').pop();
+  return `
+  <div class="page-head"><h1>Confederations</h1><span class="sub">${L.confeds.length} continental bodies · odd-year championships decide World Cup and Olympic places</span></div>
+  <div class="conf-grid">${L.confeds.map(cf => {
+    const mem = rankingTable(L, cf.id);
+    const ch = latest(cf.id);
+    return `<a class="card conf-card" href="#confed-${cf.id}" style="--cc:${confedColor(cf.id)}">
+      <div class="cc-top"><span class="cc-mark">${esc(cf.short)}</span><div><b>${esc(cf.name)}</b><small>${mem.length} member associations</small></div></div>
+      <div class="cc-flags">${mem.slice(0, 14).map(n => flag(n.code, 30)).join('')}${mem.length > 14 ? `<span class="muted small">+${mem.length - 14}</span>` : ''}</div>
+      <dl><dt>Top ranked</dt><dd>${mem[0] ? team(mem[0].code, { link: false, rank: true }) : '—'}</dd><dt>Champion</dt><dd>${ch ? `${team(ch.placements[0], { link: false })} <span class="muted small">${ch.year}</span>` : '—'}</dd><dt>World Cup / Olympic places</dt><dd>${L.settings.worldCupSlots[cf.id] || 0} / ${L.settings.olympicSlots[cf.id] || 0}</dd></dl></a>`;
+  }).join('')}</div>`;
+}
+
+export function confed(id) {
+  const cf = L.confeds.find(c => c.id === id);
+  if (!cf) return '<div class="card empty">Confederation not found.</div>';
+  const mem = rankingTable(L, id);
+  const champs = L.competitions.filter(c => c.type === 'confed' && c.confed === id).reverse();
+  const ttl = {};
+  titles(L).forEach(t => (ttl[t.code] = t));
+  return `
+  <section class="feature small" style="--ec:${confedColor(id)}"><div class="fb-main"><div class="fb-kicker"><a href="#confeds">Confederations</a></div><h1>${esc(cf.name)}</h1><div class="fb-meta"><span>${mem.length} member associations</span><span class="dot">·</span><span>World Cup places ${L.settings.worldCupSlots[id] || 0}</span><span class="dot">·</span><span>Olympic places ${L.settings.olympicSlots[id] || 0}</span></div></div><span class="cc-mark big">${esc(cf.short)}</span></section>
+  <div class="ov-grid">
+    <section class="card"><h2>Members</h2><div class="table-wrap"><table><thead><tr><th class="c">${esc(cf.short)}</th><th class="c">World</th><th>Nation</th><th class="num">Points</th><th class="num">Strength</th><th>Last 5</th><th class="c">Titles</th></tr></thead><tbody>
+      ${mem.map((n, i) => `<tr class="clickable" data-href="#nation-${n.code}"><td class="pos">${i + 1}</td><td class="c muted">${worldRank(n.code)}</td><td>${team(n.code)}</td><td class="num">${fmt(n.points, 0)}</td><td class="num">${overall(n)}</td><td>${formPills(n.code)}</td><td class="c">${ttl[n.code]?.confed || ''}</td></tr>`).join('')}
+    </tbody></table></div></section>
+    <section class="card"><h2>${esc(cf.short)} Championship</h2>${champs.length ? `<ul class="news">${champs.map(c => `<li><span class="when">${c.year}</span><span>${c.status === 'done' ? `🏆 ${team(c.placements[0])} <span class="muted small">beat ${esc(N(c.placements[1]).name)} · ${esc(c.city)}</span>` : `<a href="#c-${c.id}">${esc(c.name)}</a> ${statusBadge(c)}`}</span></li>`).join('')}</ul>` : '<p class="muted">No championships yet.</p>'}</section>
+  </div>`;
+}
+
+// ======================= HONOURS =======================
+export function honours() {
+  const t = titles(L).filter(x => x.medals.some(Boolean)).sort((a, b) => b.medals[0] - a.medals[0] || b.medals[1] - a.medals[1] || b.medals[2] - a.medals[2]);
+  const hosts = Object.entries(L.hosts).sort((a, b) => a[0].slice(2) - b[0].slice(2));
+  const years = [...new Set(L.competitions.map(c => c.year))].sort((a, b) => b - a);
+  const cols = [['olympics', 'Olympics'], ['worldcup', 'World Cup'], ['nationsleague', 'Nations League'], ['challenger', 'Challenger Cup'], ...L.confeds.map(c => ['cf:' + c.id, c.short])];
+  const find = (y, k) => L.competitions.find(c => c.year === y && (k.startsWith('cf:') ? c.type === 'confed' && c.confed === k.slice(3) : c.type === k));
+  return `
+  <div class="page-head"><h1>Honours</h1><span class="sub">Every WFF champion since 2021</span></div>
+  <section class="card"><h2>Champions by year</h2><div class="table-wrap"><table class="honours"><thead><tr><th>Year</th>${cols.map(([, l]) => `<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>
+    ${years.map(y => `<tr><td class="b">${y}</td>${cols.map(([k]) => { const c = find(y, k); return `<td>${!c ? '<span class="muted">—</span>' : c.status === 'done' ? `<a class="hcell" href="#c-${c.id}">${flag(c.placements[0], 24)}<span>${esc(c.placements[0])}</span></a>` : `<a href="#c-${c.id}" class="small">${c.status === 'active' ? 'Live' : 'To come'}</a>`}</td>`; }).join('')}</tr>`).join('')}
+  </tbody></table></div></section>
+  <div class="ov-grid">
+    <section class="card"><h2>World Cup &amp; Olympic medal table</h2>${t.length ? `<table><thead><tr><th>Nation</th><th class="num">🥇</th><th class="num">🥈</th><th class="num">🥉</th><th class="num">Total</th></tr></thead><tbody>${t.map(x => `<tr><td>${team(x.code)}</td><td class="num b">${x.medals[0]}</td><td class="num">${x.medals[1]}</td><td class="num">${x.medals[2]}</td><td class="num">${x.medals[0] + x.medals[1] + x.medals[2]}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No World Cup or Olympics completed yet.</p>'}</section>
+    <section class="card"><h2>Hosts</h2><table><tbody>${hosts.map(([k, c]) => { const cc = L.competitions.find(x => x.id === `${k.slice(2)}-${k.slice(0, 2)}`); return `<tr><td class="b">${k.slice(2)}</td><td>${k.startsWith('WC') ? 'World Cup' : 'Olympics'}</td><td>${team(c)}</td><td class="muted">${esc(L.hostCities?.[k] || N(c)?.city || '')}</td><td>${cc?.status === 'done' ? `🏆 ${team(cc.placements[0], { full: false, size: 18 })}` : ''}</td></tr>`; }).join('')}</tbody></table></section>
+  </div>`;
+}
+
+// ======================= RECORDS =======================
+export function records() {
+  const rb = recordBook(L);
+  const t = titles(L).sort((a, b) => b.olympics - a.olympics || b.worldcup - a.worldcup || b.nationsleague - a.nationsleague || b.confed - a.confed);
+  const top = Object.entries(weeksAtTop(L)).sort((a, b) => b[1] - a[1]);
+  const apps = appearances(L).sort((a, b) => b.worldcup + b.olympics - (a.worldcup + a.olympics)).slice(0, 10);
+  const gl = g => `<span class="who"><span class="vs">${team(g.match.away, { full: false, size: 18 })} <b>${g.match.result.away}–${g.match.result.home}</b> ${team(g.match.home, { full: false, size: 18 })}</span><small class="muted">${g.comp.year} ${esc(g.comp.short)} · ${esc(g.match.stage)}</small></span>`;
+  return `
+  <div class="page-head"><h1>Records &amp; Statistics</h1><span class="sub">${fmt(rb.totalGames)} international matches since 2021 · ${rb.noHitterCount} no-hitters</span></div>
+  <section class="card"><h2>Most titles</h2>${t.length ? `<div class="table-wrap"><table><thead><tr><th>Nation</th><th class="num">Olympics</th><th class="num">World Cup</th><th class="num">Nations League</th><th class="num">Confed</th><th class="num">Challenger</th></tr></thead><tbody>${t.map(x => `<tr><td>${team(x.code)}</td><td class="num b">${x.olympics || ''}</td><td class="num b">${x.worldcup || ''}</td><td class="num">${x.nationsleague || ''}</td><td class="num">${x.confed || ''}</td><td class="num">${x.challenger || ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No titles yet.</p>'}</section>
+  <div class="rec-grid">
+    ${recCard('Ranking releases at No. 1', top.map(([c, n]) => `<li><span class="who">${team(c)}</span><span class="val">${n}</span></li>`))}
+    ${recCard('World Cup + Olympic appearances', apps.map(a => `<li><span class="who">${team(a.code)}<small class="muted">${a.worldcup} World Cup · ${a.olympics} Olympics</small></span><span class="val">${a.worldcup + a.olympics}</span></li>`))}
+    ${recCard('Biggest wins', rb.biggest.map(g => `<li>${gl(g)}<span class="val">+${g.margin}</span></li>`))}
+    ${recCard('Most runs in a match', rb.mostRuns.map(g => `<li><span class="who">${team(g.code)}<small class="muted">vs ${esc(N(g.code === g.match.away ? g.match.home : g.match.away).name)} · ${g.comp.year} ${esc(g.comp.short)}</small></span><span class="val">${g.runs}</span></li>`))}
+    ${recCard('Longest winning runs', rb.streaks.map(s => `<li><span class="who">${team(s.code)}<small class="muted">${s.from.comp.year} ${esc(s.from.comp.short)} → ${s.active ? 'still going' : `${s.to.comp.year} ${esc(s.to.comp.short)}`}</small></span><span class="val">${s.n}</span></li>`))}
+    ${recCard('No-hitters', rb.noHitters.map(g => `<li><span class="who">${team(g.pitching)}<small class="muted">vs ${esc(N(g.victim).name)} · ${g.comp.year} ${esc(g.comp.short)} · ${g.match.result.away}–${g.match.result.home}</small></span><span class="val"><a href="#" data-act="box" data-id="${g.match.id}" class="small">Report</a></span></li>`))}
+    ${recCard('Longest matches', rb.longest.map(g => `<li>${gl(g)}<span class="val">${g.innings} inn.</span></li>`))}
+  </div>`;
+}
+function recCard(title, items) {
+  return `<section class="card"><h3>${title}</h3>${items.length ? `<ol class="rec-list">${items.join('')}</ol>` : '<p class="muted">None yet.</p>'}</section>`;
+}
+
+// ======================= FEDERATION OFFICE =======================
+export function office() {
+  const s = L.settings;
+  const types = ['olympics', 'worldcup', 'confed', 'nationsleague', 'challenger', 'friendly'];
+  const slotTotal = o => Object.values(o).reduce((a, b) => a + (+b || 0), 0);
+  const futureHosts = Object.entries(L.hosts).filter(([k]) => +k.slice(2) >= L.year && !L.competitions.some(c => c.id === `${k.slice(2)}-${k.slice(0, 2)}` && c.status !== 'scheduled')).sort();
+  return `
+  <div class="page-head"><h1>Federation Office</h1><span class="sub">Congress decisions apply to events not yet drawn</span></div>
+  <section class="card"><h2>Confederations &amp; qualification places</h2>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Short</th><th class="num">Members</th><th class="num">World Cup</th><th class="num">Olympics</th><th></th></tr></thead><tbody>
+    ${L.confeds.map(c => `<tr><td>${confBadge(c.id, { link: false })}</td>
+      <td><input data-cf="${c.id}" data-field="name" value="${esc(c.name)}" style="width:100%;min-width:220px"></td>
+      <td><input data-cf="${c.id}" data-field="short" value="${esc(c.short)}" style="width:6em"></td>
+      <td class="num">${nationsInConfed(L, c.id).length}</td>
+      <td class="num"><input type="number" min="0" data-slot="worldCupSlots" data-cfid="${c.id}" value="${s.worldCupSlots[c.id] || 0}" style="width:4em"></td>
+      <td class="num"><input type="number" min="0" data-slot="olympicSlots" data-cfid="${c.id}" value="${s.olympicSlots[c.id] || 0}" style="width:4em"></td>
+      <td><button class="btn sm danger" data-act="remove-confed" data-id="${c.id}">Dissolve</button></td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="small muted">World Cup: ${s.worldCupSize} nations = host + ${slotTotal(s.worldCupSlots)} confederation places + ${Math.max(0, s.worldCupSize - 1 - slotTotal(s.worldCupSlots))} ranking wildcard(s). Olympics: ${s.olympicsSize} = host + ${slotTotal(s.olympicSlots)} + ${Math.max(0, s.olympicsSize - 1 - slotTotal(s.olympicSlots))}.</p>
+    <div class="row"><button class="btn primary" data-act="save-settings">Save</button></div>
+    <h3 style="margin-top:18px">Found a confederation</h3>
+    <div class="row"><input id="cf-id" placeholder="ID (e.g. SA)" style="width:8em"><input id="cf-name" placeholder="South American Fastpitch Confederation" style="min-width:280px"><input id="cf-short" placeholder="Short (SAFC)" style="width:9em"><button class="btn" data-act="add-confed">Found</button></div>
+    <p class="small muted">To split Pan America: found the new confederation, move nations to it on each nation's Edit tab, then give it qualification places.</p>
+  </section>
+  <section class="card"><h2>World Ranking regulations</h2>
+    <div class="table-wrap"><table><thead><tr><th>Competition</th><th class="num">Importance (group)</th><th class="num">Importance (knockout)</th><th>Placement bonus (1st, 2nd, …)</th></tr></thead><tbody>
+    ${types.map(t => `<tr><td>${t === 'confed' ? 'Confederation Championship' : EVENT_LABEL[t]}</td>
+      <td class="num"><input type="number" data-imp="${t}" data-k="group" value="${s.importance[t].group}" style="width:4em"></td>
+      <td class="num"><input type="number" data-imp="${t}" data-k="ko" value="${s.importance[t].ko}" style="width:4em"></td>
+      <td><input data-bonus="${t}" value="${(s.bonus[t] || []).join(', ')}" style="width:100%;min-width:220px"></td></tr>`).join('')}
+    </tbody></table></div>
+    <label class="check"><input type="checkbox" id="st-noloss" ${s.noLossInKnockouts ? 'checked' : ''}> Knockout losers at final tournaments keep their points</label>
+    <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
+    <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons</label>
+    <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="4" max="16" step="2" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
+  </section>
+  <section class="card"><h2>Host selection</h2>
+    ${futureHosts.length ? `<table><tbody>${futureHosts.map(([k, c]) => `<tr><td class="b">${k.startsWith('WC') ? 'World Cup' : 'Olympics'} ${k.slice(2)}</td><td><select data-host="${k}">${Object.values(L.nations).sort((a, b) => a.name.localeCompare(b.name)).map(n => `<option value="${n.code}" ${n.code === c ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></td><td><input data-hostcity="${k}" value="${esc(L.hostCities?.[k] || N(c)?.city || '')}" placeholder="Host city"></td></tr>`).join('')}</tbody></table><div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-hosts">Confirm hosts</button></div>` : '<p class="muted">Hosts are awarded a year ahead; none are open right now.</p>'}
+  </section>
+  <section class="card"><h2>Archive</h2><p class="muted">The federation saves automatically in this browser. Keep a copy to back it up or move it to another device.</p>
+    <div class="row"><button class="btn" data-act="export">Download save</button><label class="btn">Load save file<input type="file" id="import-file" accept="application/json,.json" hidden></label><button class="btn" data-act="copy-save">Copy save to clipboard</button><button class="btn danger" data-act="new-dynasty">Start a new federation (2021)</button></div>
+    <details style="margin-top:12px"><summary class="muted">Paste a save instead</summary><textarea id="paste-save" rows="4" style="width:100%;margin-top:8px" placeholder="Paste save JSON here"></textarea><button class="btn" data-act="paste-save" style="margin-top:6px">Load pasted save</button></details>
+  </section>`;
+}
