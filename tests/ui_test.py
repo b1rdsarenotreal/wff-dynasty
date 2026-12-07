@@ -76,17 +76,17 @@ with sync_playwright() as p:
             pg.fill(f'dialog [data-ls="{side}"][data-i="{i}"]', str(r))
     pg.fill("#h-away", "7"); pg.fill("#h-home", "5")
     shot(pg, "03-entry", False)
-    pg.click("dialog >> text=Save result")
+    pg.click("dialog button:text-is(\"Save result\")")
     pg.wait_for_selector("dialog[open] table.ls .tot")
     assert pg.locator("dialog .rp-big").inner_text().replace("\n", "").startswith("3"), "line score total"
     shot(pg, "04-report", False)
-    pg.click("dialog >> text=Done")
+    pg.click("dialog button:text-is(\"Done\")")
     # Manage a nation: the season sim stops at its match
     go(pg, "nation-CAN"); pg.click("text=☆ Manage this nation")
     pg.click(".clock >> text=Season ⏭")
     pg.wait_for_selector("dialog[open]")
     assert "Canada" in pg.locator("dialog").inner_text(), "paused at managed match"
-    pg.click("dialog >> text=Simulate it"); pg.click("dialog >> text=Done")
+    pg.click("dialog button:text-is(\"Simulate it\")"); pg.click("dialog button:text-is(\"Done\")")
     go(pg, "nation-CAN"); pg.click("text=★ You manage this nation")
     pg.click(".clock >> text=Season ⏭")
     pg.wait_for_selector(".clock >> text=Begin 2022")
