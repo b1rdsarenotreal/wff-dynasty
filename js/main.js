@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
-} from './engine/league.js?v=20261207134036';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207134036';
-import { manualResult } from './engine/sim.js?v=20261207134036';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207134036';
-import { playedGames, teamView } from './engine/records.js?v=20261207134036';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207134036';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207134036';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207134036';
-import * as P from './pages.js?v=20261207134036';
+} from './engine/league.js?v=20261207134250';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207134250';
+import { manualResult } from './engine/sim.js?v=20261207134250';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207134250';
+import { playedGames, teamView } from './engine/records.js?v=20261207134250';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207134250';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207134250';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207134250';
+import * as P from './pages.js?v=20261207134250';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -463,8 +463,8 @@ const actions = {
     L.settings.noLossInKnockouts = document.getElementById('st-noloss').checked;
     L.settings.pauseOnManaged = document.getElementById('st-pause').checked;
     L.settings.yearlyDevelopment = document.getElementById('st-dev').checked;
-    let nl = Math.max(4, Math.min(16, +val('st-nl') || 12));
-    if (nl % 2) nl++;
+    let nl = Math.max(8, Math.min(16, +val('st-nl') || 12));
+    nl = Math.round(nl / 4) * 4; // pool weeks need a multiple of four
     L.settings.nationsLeagueSize = nl;
     toast('Regulations saved. They apply from the next match played.');
     commit();

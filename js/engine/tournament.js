@@ -1,7 +1,7 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207134036';
-import { shuffle } from './rng.js?v=20261207134036';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207134250';
+import { shuffle } from './rng.js?v=20261207134250';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -265,43 +265,74 @@ export function startCompetition(league, comp) {
   revealDraw(league, comp);
 }
 
-/** Nations League preliminary round: pool weeks hosted around the world, one combined table.
- *  Each week's pools are drawn from ranking pots (one pot per pool size), hosts fixed in their pool. */
+/** Nations League preliminary round: a single round robin (everyone plays everyone once)
+ *  spread over three pool weeks hosted around the world.
+ *  Week 1: two pools (X, Y) drawn from ranking pots play within their pool.
+ *  Weeks 2 and 3: each pool splits in half and the halves cross over (X1+Y1, X2+Y2, then
+ *  X1+Y2, X2+Y1), so every X nation meets every Y nation exactly once. */
 function buildPoolWeeks(league, comp) {
-  const teams = comp.entrants.slice();
+  const teams = comp.entrants.slice().sort(byPoints(league));
   comp.groups = [{ name: 'Preliminary round', teams: teams.slice() }];
-  const weeks = comp.poolHosts.length;
-  const pools = comp.poolHosts[0].length;
-  const size = Math.ceil(teams.length / pools);
+  const n = teams.length;
+  const venueOf = (w, p) => {
+    const host = comp.poolHosts[w]?.[p] || comp.poolHosts[0][0];
+    return { code: host, city: league.nations[host]?.city || host };
+  };
   let round = 0;
-  comp.weekPools = [];
-  for (let w = 0; w < weeks; w++) {
-    const hosts = comp.poolHosts[w].filter(h => teams.includes(h));
-    const groups = comp.poolHosts[w].map(h => (teams.includes(h) ? [h] : []));
-    const rest = teams.filter(t => !hosts.includes(t)).sort(byPoints(league));
-    for (let i = 0; i < rest.length; i += pools) {
-      const pot = shuffle(league, rest.slice(i, i + pools));
-      for (const t of pot) {
-        const open = groups.map((g, gi) => gi).filter(gi => groups[gi].length < size);
-        const fewest = Math.min(...open.map(gi => groups[gi].length));
-        const choice = open.filter(gi => groups[gi].length === fewest);
-        groups[choice[Math.floor(choice.length / 2) % choice.length]].push(t);
-      }
-    }
-    comp.weekPools.push(groups);
-    const rr = groups.map(g => roundRobin(g));
-    const nRounds = Math.max(...rr.map(r => r.length));
-    for (let r = 0; r < nRounds; r++) {
-      rr.forEach((rounds, p) => {
-        const host = comp.poolHosts[w][p];
-        const venue = { code: host, city: league.nations[host]?.city || host };
-        (rounds[r] || []).forEach(([away, home]) =>
-          newMatch(comp, { away, home, stage: `Week ${w + 1} · Pool ${LETTERS[p]}`, group: 0, round: round + r + 1, day: comp.start + w * 7 + r, venue }),
-        );
-      });
-    }
-    round += nRounds;
+  const addRound = (pairs, w, r, poolOf) => {
+    pairs.forEach(([a, b], k) => {
+      const p = poolOf(a);
+      const [away, home] = (r + k) % 2 ? [a, b] : [b, a];
+      newMatch(comp, { away, home, stage: `Week ${w + 1} · Pool ${'AB'[p]}`, group: 0, round: round + 1, day: comp.start + w * 7 + r, venue: venueOf(w, p) });
+    });
+    round++;
+  };
+  if (n < 8 || n % 4 || comp.poolHosts[0].length < 2) {
+    // Small league: one round robin at the week hosts' venues.
+    const rr = roundRobin(teams);
+    const per = Math.ceil(rr.length / 3);
+    comp.weekPools = [];
+    rr.forEach((pairs, i) => addRound(pairs, Math.floor(i / per), i % per, () => 0));
+    return;
   }
+  const h = n / 4;
+  const hosts = comp.poolHosts;
+  const inTeams = c => teams.includes(c);
+  let best = null;
+  for (let tries = 0; tries < 300 && !best; tries++) {
+    // Pots of two by ranking: one of each pair to X, the other to Y.
+    const X = [], Y = [];
+    for (let i = 0; i < n; i += 2) {
+      const pair = shuffle(league, teams.slice(i, i + 2));
+      X.push(pair[0]);
+      Y.push(pair[1]);
+    }
+    const split = side => {
+      const a = [], b = [];
+      for (let i = 0; i < side.length; i += 2) {
+        const pair = shuffle(league, side.slice(i, i + 2));
+        a.push(pair[0]);
+        b.push(pair[1] ?? pair[0]);
+      }
+      return [a, b];
+    };
+    const [X1, X2] = split(X);
+    const [Y1, Y2] = split(Y);
+    const weeks = [[X, Y], [[...X1, ...Y1], [...X2, ...Y2]], [[...X1, ...Y2], [...X2, ...Y1]]];
+    // Each week's hosts should play in the pool they host.
+    const ok = weeks.every((pools, w) => pools.every((pool, p) => !inTeams(hosts[w][p]) || pool.includes(hosts[w][p])));
+    if (ok || tries === 299) best = { X, Y, X1, X2, Y1, Y2, weeks };
+  }
+  const { X, Y, X1, X2, Y1, Y2, weeks } = best;
+  comp.weekPools = weeks;
+  const poolIn = w => c => (weeks[w][0].includes(c) ? 0 : 1);
+  // Week 1: round robin inside X and inside Y.
+  const rx = roundRobin(X), ry = roundRobin(Y);
+  rx.forEach((pairs, r) => addRound([...pairs, ...ry[r]], 0, r, poolIn(0)));
+  // Weeks 2-3: the halves cross over.
+  const cross = (A, B, r) => A.map((a, i) => [a, B[(i + r) % h]]);
+  for (let r = 0; r < h; r++) addRound([...cross(X1, Y1, r), ...cross(X2, Y2, r)], 1, r, poolIn(1));
+  for (let r = 0; r < h; r++) addRound([...cross(X1, Y2, r), ...cross(X2, Y1, r)], 2, r, poolIn(2));
 }
 
 export function groupStandings(league, comp, gi) {

@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady,
-} from './engine/league.js?v=20261207134036';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207134036';
-import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207134036';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207134036';
+} from './engine/league.js?v=20261207134250';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207134250';
+import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207134250';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207134250';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207134036';
+} from './engine/records.js?v=20261207134250';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207134036';
+} from './ui.js?v=20261207134250';
 
 let L, S;
 export function bindViews(league, state) {
@@ -340,7 +340,7 @@ function compOverview(c) {
   const qkey = (c.type === 'worldcup' ? 'WC' : 'OG') + c.year;
   const notes = L.qualificationNotes?.[qkey] || {};
   const formatText = c.format.pools
-    ? `${c.entrants.length} nations play ${c.poolHosts.length} pool weeks (${c.poolHosts[0].length} pools a week) in host cities around the world, ${Math.round((c.entrants.length / c.poolHosts[0].length - 1) * c.poolHosts.length)} matches each, counted in one table. The top ${c.format.koSize} go to the Finals in ${esc(N(c.finalsHost).city)}; the host ${esc(N(c.finalsHost).name)} qualifies automatically. The last-placed nation is relegated to the Challenger Cup.`
+    ? `${c.entrants.length} nations play each other once (${c.entrants.length - 1} matches each), spread over ${c.poolHosts.length} pool weeks in host cities around the world and counted in one table. Week 1 splits the field into two pools from ranking pots; in weeks 2 and 3 the halves of those pools cross over, so every pairing happens exactly once. The top ${c.format.koSize} go to the Finals in ${esc(N(c.finalsHost).city)}; the host ${esc(N(c.finalsHost).name)} qualifies automatically. The last-placed nation is relegated to the Challenger Cup.`
     : c.format.groups ? `${c.entrants.length} nations in ${c.format.groups} group${c.format.groups > 1 ? 's' : ''} of ${Math.round(c.entrants.length / c.format.groups)} play a round robin, then the top ${c.format.koSize} play a knockout${c.format.thirdPlace ? ' with gold and bronze medal games' : ''}.`
       : `${c.entrants.length} nations in a single-elimination knockout.${c.type === 'challenger' ? ' The winner is promoted to the Nations League.' : ''}`;
   const qualText = c.places && c.type !== 'confed' ? ` ${c.places === 1 ? 'One nation qualifies' : `${c.places} nations qualify`} for the ${esc(qualTarget(c))}.` : '';
@@ -453,7 +453,7 @@ function compDraw(c) {
     const ranked = c.entrants.slice();
     const pools = c.poolHosts[0].length;
     return `<section class="card"><h2>Pool weeks</h2>
-      <p>Each week, the host plays in its own pool; everyone else is drawn from pots of ${pools} by world ranking, so the top-ranked nations are split between the pools.</p>
+      <p>A single round robin spread over three weeks. Week 1's two pools are drawn from pots of two by world ranking (one of each pair to each pool); in weeks 2 and 3 the halves of those pools cross over, so every nation meets every other exactly once. Hosts play in the pool they host where the draw allows.</p>
       ${c.weekPools ? `<div class="pool-weeks">${c.weekPools.map((w, wi) => `<div class="pool-week"><h3>Week ${wi + 1} <span class="muted small">${dayLabel(c.year, c.start + wi * 7, { weekday: false })}</span></h3><div class="pw-pools">${w.map((pool, pi) => `<div class="pw-pool"><div class="pw-host">Pool ${'AB'[pi] || pi + 1} · ${flag(c.poolHosts[wi][pi], 20)} ${esc(N(c.poolHosts[wi][pi]).city)}</div>${pool.map(code => `<div>${team(code, { size: 20 })}</div>`).join('')}</div>`).join('')}</div></div>`).join('')}</div>`
         : `<div class="pots">${Array.from({ length: Math.ceil(ranked.length / pools) }, (_, i) => `<div class="pot"><h4>Pot ${i + 1}</h4>${ranked.slice(i * pools, i * pools + pools).map(code => `<div>${team(code, { size: 20, rank: true })}</div>`).join('')}</div>`).join('')}</div>`}
       <div class="row" style="margin-top:12px">${!c.weekPools && isCur ? `<button class="btn primary" data-act="draw-all" data-comp="${c.id}">Draw the pools</button>` : ''}${c.weekPools && edit ? `<button class="btn" data-act="redraw" data-comp="${c.id}">Redraw</button>` : ''}</div></section>`;
@@ -817,7 +817,7 @@ export function office() {
     <label class="check"><input type="checkbox" id="st-noloss" ${s.noLossInKnockouts ? 'checked' : ''}> Knockout losers at final tournaments keep their points</label>
     <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
     <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons</label>
-    <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="4" max="16" step="2" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
+    <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="8" max="16" step="4" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
   </section>
   <section class="card"><h2>Host selection</h2>
     ${futureHosts.length ? `<table><tbody>${futureHosts.map(([k, c]) => `<tr><td class="b">${k.startsWith('WC') ? 'World Cup' : 'Olympics'} ${k.slice(2)}</td><td><select data-host="${k}">${Object.values(L.nations).sort((a, b) => a.name.localeCompare(b.name)).map(n => `<option value="${n.code}" ${n.code === c ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></td><td><input data-hostcity="${k}" value="${esc(L.hostCities?.[k] || N(c)?.city || '')}" placeholder="Host city"></td></tr>`).join('')}</tbody></table><div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-hosts">Confirm hosts</button></div>` : '<p class="muted">Hosts are awarded a year ahead; none are open right now.</p>'}

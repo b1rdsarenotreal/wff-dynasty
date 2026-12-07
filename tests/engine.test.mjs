@@ -24,7 +24,11 @@ assert.equal(nl.status, 'active');
 assert.ok(nl.matches.every(m => m.day >= 140 && m.venue && m.venue.city), 'NL games dated with venues');
 const counts = {};
 nl.matches.forEach(m => { counts[m.away] = (counts[m.away] || 0) + 1; counts[m.home] = (counts[m.home] || 0) + 1; });
-assert.ok(Object.values(counts).every(n => n === 15), 'each NL nation plays 15 prelim games');
+assert.ok(Object.values(counts).every(n => n === 11), 'each NL nation plays the other 11 once');
+const pairs = new Set(nl.matches.map(m => [m.away, m.home].sort().join('-')));
+assert.equal(pairs.size, 66, 'every pairing exactly once');
+assert.equal(nl.weekPools.length, 3);
+nl.weekPools.forEach(w => w.forEach(pool => assert.equal(pool.length, 6)));
 
 // Manual line-score entry, then edit.
 const g = nl.matches.find(m => !m.result);
