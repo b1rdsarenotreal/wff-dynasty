@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
-} from './engine/league.js?v=20261207133338';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207133338';
-import { manualResult } from './engine/sim.js?v=20261207133338';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207133338';
-import { playedGames, teamView } from './engine/records.js?v=20261207133338';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207133338';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207133338';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207133338';
-import * as P from './pages.js?v=20261207133338';
+} from './engine/league.js?v=20261207134036';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207134036';
+import { manualResult } from './engine/sim.js?v=20261207134036';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207134036';
+import { playedGames, teamView } from './engine/records.js?v=20261207134036';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207134036';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207134036';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207134036';
+import * as P from './pages.js?v=20261207134036';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -216,7 +216,8 @@ const actions = {
   sim(el) {
     const res = simulate(L, el.dataset.scope, el.dataset.comp || null);
     S.viewYear = L.year;
-    S.day = null;
+    // After playing one day, keep showing that day's results; after longer sims, show what's next.
+    S.day = el.dataset.scope === 'day' && res.day != null ? res.day : null;
     if (res.stoppedAt) {
       const { match: m } = findMatch(L, res.stoppedAt);
       toast(`Paused for your nation: ${N(m.away).name} v ${N(m.home).name}. Enter the score or simulate it.`);

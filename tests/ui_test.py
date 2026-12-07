@@ -52,6 +52,8 @@ with sync_playwright() as p:
     shot(pg, "02-matches", False)
     pg.click(".clock >> text=Day ▸")
     go(pg, "matches")
+    assert pg.locator(".mr:has(.mr-score.pending)").count() == 0, "shows the day just played"
+    pg.click("[aria-label='Next match day']")
     # Simming one game keeps the page where it is
     pg.locator(".mr:has(.mr-score.pending)").nth(3).scroll_into_view_if_needed()
     pg.evaluate("window.scrollTo(0, 400)")
@@ -60,6 +62,13 @@ with sync_playwright() as p:
     pg.wait_for_timeout(200)
     after = pg.evaluate("window.scrollY")
     assert abs(after - before) < 5, f"page stayed put after a sim ({before} -> {after})"
+    # Finishing every game on the day keeps the Match Centre on that day
+    shown = pg.inner_text(".card-head h2")
+    while pg.locator(".mr:has(.mr-score.pending) >> text=Sim").count():
+        pg.locator(".mr:has(.mr-score.pending) >> text=Sim").first.click(); pg.wait_for_timeout(50)
+    assert pg.inner_text(".card-head h2") == shown, "stays on the finished day"
+    pg.click("[aria-label='Next match day']")
+    assert pg.inner_text(".card-head h2") != shown, "arrow moves to the next day"
     pg.locator(".mr:has(.mr-score.pending)").first.click()
     pg.wait_for_selector("dialog[open] [data-ls]")
     for side, runs in (("away", [0, 1, 0, 0, 2, 0, 0]), ("home", [0, 0, 0, 1, 0, 0, 1])):
