@@ -24,7 +24,7 @@ function nat(code, { link = true, full = false } = {}) {
   if (!n) return esc(code);
   const label = `<span class="flag">${n.flag}</span> ${full ? esc(n.name) : `<span title="${esc(n.name)}">${esc(n.code)}</span>`}`;
   const managed = L.settings.managed.includes(code) ? '<span class="managed" title="Managed nation">★</span>' : '';
-  return link ? `<a class="nat" href="#/nation/${code}">${label}</a>${managed}` : label + managed;
+  return link ? `<a class="nat" href="#nation-${code}">${label}</a>${managed}` : label + managed;
 }
 
 function toast(msg, kind = 'ok') {
@@ -65,7 +65,7 @@ function scoreCell(m) {
   const r = m.result;
   const aw = r.away > r.home;
   const tag = r.extra ? ` <span class="tag">F/${r.innings}</span>` : r.runRule ? ` <span class="tag">F/${r.innings} RR</span>` : '';
-  return `<a href="#/match/${m.id}" class="score"><b class="${aw ? 'win' : ''}">${r.away}</b>–<b class="${aw ? '' : 'win'}">${r.home}</b></a>${tag}${r.simulated ? '' : ' <span class="tag manual" title="Entered manually">M</span>'}`;
+  return `<a href="#match-${m.id}" class="score"><b class="${aw ? 'win' : ''}">${r.away}</b>–<b class="${aw ? '' : 'win'}">${r.home}</b></a>${tag}${r.simulated ? '' : ' <span class="tag manual" title="Entered manually">M</span>'}`;
 }
 
 function matchRow(comp, m) {
@@ -126,16 +126,16 @@ function viewDashboard() {
     <section class="card">
       <h2>${L.year} Calendar</h2>
       <ol class="calendar">${comps.map(c => `<li class="${c === cur ? 'current' : ''}">
-        <a href="#/comp/${c.id}">${esc(c.name)}</a> ${statusBadge(c)}
+        <a href="#comp-${c.id}">${esc(c.name)}</a> ${statusBadge(c)}
         ${c.host ? `<span class="muted">Host: ${nat(c.host, { link: false })}</span>` : ''}
         ${c.status === 'done' ? `<span class="champ">🏆 ${nat(c.placements[0])}</span>` : ''}
       </li>`).join('')}</ol>
-      ${cur ? `<h3>Up next — <a href="#/comp/${cur.id}">${esc(cur.name)}</a>, ${esc(round[0]?.stage.startsWith('Group') ? `round ${round[0].round}` : round[0]?.stage || '')}</h3>
+      ${cur ? `<h3>Up next — <a href="#comp-${cur.id}">${esc(cur.name)}</a>, ${esc(round[0]?.stage.startsWith('Group') ? `round ${round[0].round}` : round[0]?.stage || '')}</h3>
         ${matchTable(cur, round)}` : `<p class="done-msg">All ${L.year} competitions are complete. Advance when you're ready — Nations League promotion/relegation and team development happen at year end.</p>`}
       ${friendliesBlock()}
     </section>
     <section class="card">
-      <h2>World Ranking <a class="small" href="#/rankings">full table →</a></h2>
+      <h2>World Ranking <a class="small" href="#rankings">full table →</a></h2>
       <table class="rank"><tbody>${top.map((n, i) => `<tr><td class="num">${i + 1}</td><td>${moveArrow(chg[n.code])}</td><td>${nat(n.code, { full: true })}</td><td class="num">${fmt(n.points, 2)}</td></tr>`).join('')}</tbody></table>
       <h2>News</h2>
       <ul class="news">${L.log.slice(0, 12).map(e => `<li><span class="muted">${e.year}</span> ${esc(e.text)}</li>`).join('') || '<li class="muted">The WFF era begins in 2021.</li>'}</ul>
@@ -228,7 +228,7 @@ function viewRankings(q) {
   const chg = rankChangeMap();
   return `<section class="hero"><div><h1>WFF World Ranking</h1>
     <p class="muted">Points = match points (Elo: <code>P + I×(W−We)</code>, score-weighted) + tournament bonus points (100% for this year and last, then 50%, 25%).</p></div></section>
-  <div class="tabs"><a href="#/rankings" class="${!cf ? 'on' : ''}">World</a>${L.confeds.map(c => `<a href="#/rankings?confed=${c.id}" class="${cf === c.id ? 'on' : ''}">${esc(c.short)}</a>`).join('')}</div>
+  <div class="tabs"><a href="#rankings" class="${!cf ? 'on' : ''}">World</a>${L.confeds.map(c => `<a href="#rankings-${c.id}" class="${cf === c.id ? 'on' : ''}">${esc(c.short)}</a>`).join('')}</div>
   <section class="card"><table class="rank full"><thead><tr><th>#</th>${cf ? '<th>World</th>' : ''}<th></th><th>Nation</th><th>Confed</th><th class="num">Match pts</th><th class="num">Bonus</th><th class="num">Total</th><th class="num">OVR</th></tr></thead><tbody>
   ${list.map((n, i) => `<tr><td class="num">${i + 1}</td>${cf ? `<td class="num muted">${world[n.code]}</td>` : ''}<td>${moveArrow(chg[n.code])}</td><td>${nat(n.code, { full: true })}</td><td>${esc(confedShort(n.confed))}</td><td class="num">${fmt(n.elo, 2)}</td><td class="num">${fmt(n.points - n.elo, 2)}</td><td class="num"><b>${fmt(n.points, 2)}</b></td><td class="num">${overall(n)}</td></tr>`).join('')}
   </tbody></table></section>`;
@@ -290,8 +290,8 @@ function viewNation(code) {
     <button class="${managed ? 'primary' : ''}" data-act="toggle-managed" data-code="${code}">${managed ? '★ Managed' : '☆ Manage this nation'}</button></section>
   <div class="grid2">
     <section class="card"><h2>Ranking history</h2>${lineChart(rankingSeries(code))}
-      <h2>Bonus points</h2>${n.bonuses.length ? `<ul class="news">${n.bonuses.map(b => `<li>${b.year} ${esc(findCompetition(L, b.comp)?.name || b.comp)}: +${b.pts} <span class="muted">(counts ${Math.round((BONUS_WEIGHTS[L.year - b.year] || 0) * 100)}%)</span></li>`).join('')}</ul>` : '<p class="muted">None active.</p>'}
-      <h2>Honours</h2>${honours.length ? `<ul class="news">${honours.map(({ c, p }) => `<li>${['🥇', '🥈', '🥉'][p]} <a href="#/comp/${c.id}">${esc(c.name)}</a></li>`).join('')}</ul>` : '<p class="muted">No podiums yet.</p>'}
+      <h2>Bonus points</h2>${n.bonuses.length ? `<ul class="news">${n.bonuses.map(b => `<li>${esc(findCompetition(L, b.comp)?.name || b.comp)}: +${b.pts} <span class="muted">(counts ${Math.round((BONUS_WEIGHTS[L.year - b.year] || 0) * 100)}%)</span></li>`).join('')}</ul>` : '<p class="muted">None active.</p>'}
+      <h2>Honours</h2>${honours.length ? `<ul class="news">${honours.map(({ c, p }) => `<li>${['🥇', '🥈', '🥉'][p]} <a href="#comp-${c.id}">${esc(c.name)}</a></li>`).join('')}</ul>` : '<p class="muted">No podiums yet.</p>'}
     </section>
     <section class="card"><h2>Edit nation</h2>
       <div class="form">
@@ -309,7 +309,7 @@ function viewNation(code) {
     </section>
   </div>
   <section class="card"><h2>Recent games</h2><table class="matches"><tbody>
-    ${recent.map(({ c, m }) => `<tr><td class="muted">${c.year}</td><td><a href="#/comp/${c.id}">${esc(c.short)}</a> · ${esc(m.stage)}</td><td class="r">${nat(m.away)}</td><td class="c">${scoreCell(m)}</td><td>${nat(m.home)}</td><td class="ptscol">${m.points ? signed(m.away === code ? m.points.away : m.points.home) : ''}</td></tr>`).join('') || '<tr><td class="muted">No games yet.</td></tr>'}
+    ${recent.map(({ c, m }) => `<tr><td class="muted">${c.year}</td><td><a href="#comp-${c.id}">${esc(c.short)}</a> · ${esc(m.stage)}</td><td class="r">${nat(m.away)}</td><td class="c">${scoreCell(m)}</td><td>${nat(m.home)}</td><td class="ptscol">${m.points ? signed(m.away === code ? m.points.away : m.points.home) : ''}</td></tr>`).join('') || '<tr><td class="muted">No games yet.</td></tr>'}
   </tbody></table></section>`;
 }
 
@@ -321,7 +321,7 @@ function viewMatch(id) {
   if (!r) return `<section class="card"><h1>${nat(m.away, { full: true })} at ${nat(m.home, { full: true })}</h1><p class="muted">Not played yet.</p><table class="matches">${matchRow(c, m)}</table></section>`;
   const inns = Math.max(r.innings, 7);
   const cells = side => Array.from({ length: inns }, (_, i) => `<td>${r.line ? (r.line[side][i] ?? '') : ''}</td>`).join('');
-  return `<section class="hero"><div><p class="muted"><a href="#/comp/${c.id}">${esc(c.name)}</a> · ${esc(m.stage)}${m.neutral ? '' : ` · at ${esc(N(m.home).name)}`}</p>
+  return `<section class="hero"><div><p class="muted"><a href="#comp-${c.id}">${esc(c.name)}</a> · ${esc(m.stage)}${m.neutral ? '' : ` · at ${esc(N(m.home).name)}`}</p>
     <h1>${nat(m.away, { full: true })} ${r.away} – ${r.home} ${nat(m.home, { full: true })}</h1>
     <p class="muted">${r.extra ? `Final/${r.innings} (international tiebreaker)` : r.runRule ? `Final/${r.innings} (run-ahead rule)` : 'Final'} · ${r.simulated ? 'Simulated' : 'Entered manually'}</p></div></section>
   <section class="card"><table class="linescore"><thead><tr><th></th>${Array.from({ length: inns }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>
@@ -340,7 +340,7 @@ function viewHistory(q) {
   const medalRows = Object.entries(medals).sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || b[1][2] - a[1][2]);
   return `<section class="hero"><div><h1>History</h1><p class="muted">Every competition since 2021.</p></div></section>
   <div class="grid2"><section class="card"><h2>Results by year</h2>
-    ${years.map(y => `<h3>${y}</h3><table class="rank"><tbody>${L.competitions.filter(c => c.year === y && c.type !== 'friendly').map(c => `<tr><td><a href="#/comp/${c.id}">${esc(c.name)}</a></td><td>${c.status === 'done' ? `🏆 ${nat(c.placements[0], { full: true })}` : statusBadge(c)}</td><td class="muted">${c.status === 'done' ? `runner-up ${nat(c.placements[1])}` : ''}</td></tr>`).join('')}</tbody></table>`).join('')}
+    ${years.map(y => `<h3>${y}</h3><table class="rank"><tbody>${L.competitions.filter(c => c.year === y && c.type !== 'friendly').map(c => `<tr><td><a href="#comp-${c.id}">${esc(c.name)}</a></td><td>${c.status === 'done' ? `🏆 ${nat(c.placements[0], { full: true })}` : statusBadge(c)}</td><td class="muted">${c.status === 'done' ? `runner-up ${nat(c.placements[1])}` : ''}</td></tr>`).join('')}</tbody></table>`).join('')}
   </section>
   <section class="card"><h2>World Cup + Olympic medal table</h2>
     ${medalRows.length ? `<table class="rank"><thead><tr><th>Nation</th><th>🥇</th><th>🥈</th><th>🥉</th></tr></thead><tbody>${medalRows.map(([c, m]) => `<tr><td>${nat(c, { full: true })}</td><td class="num">${m[0]}</td><td class="num">${m[1]}</td><td class="num">${m[2]}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No World Cup or Olympics completed yet.</p>'}
@@ -357,8 +357,8 @@ function viewSettings() {
   <section class="card"><h2>Confederations</h2>
     <table class="rank"><thead><tr><th>ID</th><th>Name</th><th>Short</th><th>Nations</th><th>WC slots</th><th>Olympic slots</th><th></th></tr></thead><tbody>
     ${L.confeds.map(c => `<tr><td><b>${esc(c.id)}</b></td>
-      <td><input data-cf="${c.id}" data-field="name" value="${esc(c.name)}"></td>
-      <td><input data-cf="${c.id}" data-field="short" value="${esc(c.short)}" size="6"></td>
+      <td><input data-cf="${c.id}" data-field="name" value="${esc(c.name)}" size="22"></td>
+      <td><input data-cf="${c.id}" data-field="short" value="${esc(c.short)}" size="5" style="width:5em"></td>
       <td class="num">${Object.values(L.nations).filter(n => n.confed === c.id).length}</td>
       <td><input type="number" min="0" data-slot="worldCupSlots" data-cfid="${c.id}" value="${s.worldCupSlots[c.id] || 0}" size="3"></td>
       <td><input type="number" min="0" data-slot="olympicSlots" data-cfid="${c.id}" value="${s.olympicSlots[c.id] || 0}" size="3"></td>
@@ -386,31 +386,32 @@ function viewSettings() {
   <section class="card"><h2>Save file</h2><p class="muted">Your dynasty autosaves in this browser. Export a copy to back it up or move it to another device.</p>
     <div class="row"><button data-act="export">Export save</button>
     <label class="filebtn">Import save <input type="file" id="import-file" accept="application/json,.json"></label>
-    <button class="danger" data-act="new-dynasty">Start new dynasty (2021)</button></div></section>`;
+    <button data-act="copy-save">Copy save to clipboard</button>
+    <button class="danger" data-act="new-dynasty">Start new dynasty (2021)</button></div>
+    <details><summary class="muted">Paste a save instead</summary><textarea id="paste-save" rows="4" style="width:100%" placeholder="Paste save JSON here"></textarea><button data-act="paste-save">Load pasted save</button></details></section>`;
 }
 
 // ---------- router ----------
 function render() {
-  const [path, qs] = (location.hash.slice(1) || '/').split('?');
-  const q = new URLSearchParams(qs || '');
-  const parts = path.split('/').filter(Boolean);
+  const h = decodeURIComponent(location.hash.slice(1));
+  const route = (prefix) => (h.startsWith(prefix + '-') ? h.slice(prefix.length + 1) : null);
+  const top = h.split('-')[0] || 'season';
   let html;
   try {
-    switch (parts[0]) {
-      case 'comp': html = viewCompetition(parts[1]); break;
-      case 'rankings': html = viewRankings(q); break;
-      case 'nations': html = viewNations(); break;
-      case 'nation': html = viewNation(parts[1]); break;
-      case 'match': html = viewMatch(parts[1]); break;
-      case 'history': html = viewHistory(q); break;
-      case 'settings': html = viewSettings(); break;
-      default: html = viewDashboard();
-    }
+    if (route('comp')) html = viewCompetition(route('comp'));
+    else if (route('nation')) html = viewNation(route('nation'));
+    else if (route('match')) html = viewMatch(route('match'));
+    else if (top === 'rankings') html = viewRankings(new URLSearchParams(route('rankings') ? `confed=${route('rankings')}` : ''));
+    else if (top === 'nations') html = viewNations();
+    else if (top === 'history') html = viewHistory();
+    else if (top === 'options') html = viewSettings();
+    else html = viewDashboard();
   } catch (e) {
     console.error(e);
     html = `<section class="card"><h2>Something went wrong</h2><pre>${esc(e.stack || e.message)}</pre></section>`;
   }
-  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', ('#/' + (parts[0] || '')) === a.getAttribute('href').replace(/\/$/, '') || (a.getAttribute('href') === '#/' && !parts[0])));
+  const section = { comp: 'season', match: 'season', nation: 'nations' }[top] || top;
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + section));
   document.getElementById('yearpill').textContent = L.year;
   app.innerHTML = html;
 }
@@ -424,7 +425,7 @@ const actions = {
     if (res.stoppedAt) {
       const { match: m } = findMatch(L, res.stoppedAt);
       toast(`Paused: ${N(m.away).name} vs ${N(m.home).name} involves a managed nation. Enter the result or click Sim.`, 'warn');
-      location.hash = `#/comp/${res.stoppedAt.split('-').slice(0, -1).join('-')}`;
+      location.hash = `#comp-${res.stoppedAt.split('-').slice(0, -1).join('-')}`;
     } else if (!res.played) toast('Nothing left to simulate.');
     commit();
   },
@@ -448,7 +449,7 @@ const actions = {
     try { clearResult(L, comp, match); commit(); } catch (e) { toast(e.message, 'err'); }
   },
   advance() {
-    try { advanceYear(L); toast(`Welcome to ${L.year}!`); location.hash = '#/'; commit(); } catch (e) { toast(e.message, 'err'); }
+    try { advanceYear(L); toast(`Welcome to ${L.year}!`); location.hash = '#season'; commit(); } catch (e) { toast(e.message, 'err'); }
   },
   'add-friendly'() {
     try {
@@ -509,10 +510,26 @@ const actions = {
     commit();
   },
   export() { exportLeague(L); },
-  'new-dynasty'() {
-    if (!confirm('Start a brand-new dynasty in 2021? Your current save will be replaced (export it first if you want to keep it).')) return;
+  async 'copy-save'() {
+    try { await navigator.clipboard.writeText(JSON.stringify(L)); toast('Save copied to clipboard.'); }
+    catch { toast('Clipboard blocked — use Export save instead.', 'err'); }
+  },
+  'paste-save'() {
+    try {
+      const l = JSON.parse(val('paste-save'));
+      if (!l || !l.nations || !l.competitions) throw new Error('Not a WFF Dynasty save.');
+      L = l; saveLeague(L); toast('Save loaded.'); location.hash = '#season'; render();
+    } catch (e) { toast(e.message, 'err'); }
+  },
+  'new-dynasty'(el) {
+    if (!el.dataset.armed) {
+      el.dataset.armed = '1';
+      el.textContent = 'Click again to replace your current dynasty';
+      toast('This replaces your current save. Export or copy it first if you want to keep it.', 'warn');
+      return;
+    }
     L = newLeague();
-    location.hash = '#/';
+    location.hash = '#season';
     commit();
   },
 };
@@ -536,7 +553,7 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('change', e => {
   if (e.target.id !== 'import-file' || !e.target.files[0]) return;
-  importLeague(e.target.files[0]).then(l => { L = l; toast('Save loaded.'); location.hash = '#/'; render(); }).catch(err => toast(err.message, 'err'));
+  importLeague(e.target.files[0]).then(l => { L = l; toast('Save loaded.'); location.hash = '#season'; render(); }).catch(err => toast(err.message, 'err'));
 });
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
