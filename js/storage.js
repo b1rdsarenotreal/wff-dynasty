@@ -1,4 +1,4 @@
-import { createLeague, SAVE_VERSION, migrateLeague } from './engine/league.js?v=20261207132714';
+import { createLeague, SAVE_VERSION, migrateLeague } from './engine/league.js?v=20261207133338';
 
 const KEY = 'wff-dynasty-save';
 

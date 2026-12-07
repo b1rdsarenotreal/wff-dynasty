@@ -145,6 +145,9 @@ for (let i = 0; i < 12; i++) {
     assert.ok(q.qualified.every(c => cf.entrants.includes(c)), 'confed qualifiers reach the championship');
   }
 }
+// One ranking release per round of side-by-side events
+const labels2021 = league.rankHistory.filter(h => h.label.startsWith('2021')).map(h => h.label);
+assert.deepEqual(labels2021, ['2021 start', '2021 Challenger Cup Qualifiers', '2021 Nations League', '2021 Challenger Cup', '2021 Confederation Championships', '2021 Last-Chance Qualifier', '2021 end']);
 console.log(champs.join('\n'));
 console.log(`games ${games}, runs/game ${(totalRuns / games).toFixed(2)}, run-rule ${(100 * runRules / games).toFixed(1)}%, extras ${(100 * extras / games).toFixed(1)}%`);
 console.log('Top 8:', rankingTable(league).slice(0, 8).map(n => `${n.code} ${n.points.toFixed(0)}`).join(' | '));

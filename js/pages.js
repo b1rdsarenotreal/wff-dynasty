@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady,
-} from './engine/league.js?v=20261207132714';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207132714';
-import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207132714';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207132714';
+} from './engine/league.js?v=20261207133338';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207133338';
+import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207133338';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207133338';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207132714';
+} from './engine/records.js?v=20261207133338';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207132714';
+} from './ui.js?v=20261207133338';
 
 let L, S;
 export function bindViews(league, state) {
@@ -24,7 +24,7 @@ const N = c => L.nations[c];
 const pct = (w, l) => (w + l ? (w / (w + l)).toFixed(3).replace(/^0/, '') : '.000');
 const familyOf = k => FAMILIES.find(f => f.key === k);
 export function shortLabel(label) {
-  return label.replace(/^20(\d\d) /, "'$1 ").replace('Nations League', 'NL').replace('Challenger Cup', 'CC').replace('World Cup', 'WC').replace('Olympics', 'OG').replace(' Championship', '');
+  return label.replace(/^20(\d\d) /, "'$1 ").replace('Confederation Championships', 'Confeds').replace('Confederation Qualifiers', 'Conf. Q').replace('Challenger Cup Qualifiers', 'CC Q').replace('Last-Chance Qualifier', 'LCQ').replace('Nations League', 'NL').replace('Challenger Cup', 'CC').replace('World Cup', 'WC').replace('Olympics', 'OG').replace(' Championship', '');
 }
 function yearPhase(y) {
   if (isOlympicYear(y)) return 'Olympic year';

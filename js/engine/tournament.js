@@ -1,9 +1,15 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207132714';
-import { shuffle } from './rng.js?v=20261207132714';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207133338';
+import { shuffle } from './rng.js?v=20261207133338';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
+
+export const RELEASE_GROUPS = {
+  confed: 'Confederation Championships',
+  confedqual: 'Confederation Qualifiers',
+  ccqual: 'Challenger Cup Qualifiers',
+};
 
 export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null, places = 0, lazy = null, direct = null }) {
   return {
@@ -481,7 +487,13 @@ function finishCompetition(league, comp) {
   if (comp.places) comp.qualified = comp.placements.slice(0, comp.places);
   applyBonus(league, comp);
   comp.status = 'done';
-  snapshotRankings(league, `${comp.year} ${comp.short}`);
+  // Events played side by side (the confederation championships, each round of
+  // qualifiers) share one ranking release, published when the last of them ends.
+  const group = RELEASE_GROUPS[comp.type];
+  if (!group) snapshotRankings(league, `${comp.year} ${comp.short}`);
+  else if (!league.competitions.some(c => c !== comp && c.type === comp.type && c.year === comp.year && c.status !== 'done')) {
+    snapshotRankings(league, `${comp.year} ${group}`);
+  }
   const champ = league.nations[comp.placements[0]];
   const final = comp.matches.find(m => m.stage === 'Final');
   const score = final ? ` (${Math.max(final.result.away, final.result.home)}–${Math.min(final.result.away, final.result.home)} over ${league.nations[loserOf(final)].name})` : '';

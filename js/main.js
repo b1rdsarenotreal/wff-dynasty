@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
-} from './engine/league.js?v=20261207132714';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207132714';
-import { manualResult } from './engine/sim.js?v=20261207132714';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207132714';
-import { playedGames, teamView } from './engine/records.js?v=20261207132714';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207132714';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207132714';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207132714';
-import * as P from './pages.js?v=20261207132714';
+} from './engine/league.js?v=20261207133338';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207133338';
+import { manualResult } from './engine/sim.js?v=20261207133338';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207133338';
+import { playedGames, teamView } from './engine/records.js?v=20261207133338';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207133338';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207133338';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207133338';
+import * as P from './pages.js?v=20261207133338';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };

@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS } from './data.js?v=20261207132714';
-import { normal, pick, shuffle } from './rng.js?v=20261207132714';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207132714';
-import { makeCompetition, startCompetition, recordResult, makeDraw } from './tournament.js?v=20261207132714';
-import { simulateGame } from './sim.js?v=20261207132714';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS } from './data.js?v=20261207133338';
+import { normal, pick, shuffle } from './rng.js?v=20261207133338';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207133338';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS } from './tournament.js?v=20261207133338';
+import { simulateGame } from './sim.js?v=20261207133338';
 
 export const SAVE_VERSION = 2;
 
@@ -372,6 +372,21 @@ export function migrateLeague(league) {
   delete defaults.olympicSlots;
   delete defaults.worldCupSlots;
   fill(league.settings, defaults);
+  // One ranking release per round of side-by-side events (older saves had one per event).
+  const groupOf = {};
+  for (const c of league.competitions) if (RELEASE_GROUPS[c.type]) groupOf[`${c.year} ${c.short}`] = `${c.year} ${RELEASE_GROUPS[c.type]}`;
+  const merged = [];
+  for (const h of league.rankHistory) {
+    const g = groupOf[h.label];
+    if (!g) {
+      merged.push(h);
+      continue;
+    }
+    const prev = merged[merged.length - 1];
+    if (prev && prev.label === g) merged[merged.length - 1] = { ...h, label: g };
+    else merged.push({ ...h, label: g });
+  }
+  league.rankHistory = merged;
   for (const c of league.competitions) {
     if (c.draw === undefined) c.draw = c.status === 'scheduled' ? null : { kind: 'legacy' };
     if (c.places === undefined) c.places = 0;
