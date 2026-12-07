@@ -1,7 +1,7 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207132155';
-import { shuffle } from './rng.js?v=20261207132155';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207132714';
+import { shuffle } from './rng.js?v=20261207132714';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 

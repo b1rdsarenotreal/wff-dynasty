@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady,
-} from './engine/league.js?v=20261207132155';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207132155';
-import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207132155';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207132155';
+} from './engine/league.js?v=20261207132714';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207132714';
+import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207132714';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207132714';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207132155';
+} from './engine/records.js?v=20261207132714';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207132155';
+} from './ui.js?v=20261207132714';
 
 let L, S;
 export function bindViews(league, state) {

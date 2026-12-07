@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
-} from './engine/league.js?v=20261207132155';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207132155';
-import { manualResult } from './engine/sim.js?v=20261207132155';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207132155';
-import { playedGames, teamView } from './engine/records.js?v=20261207132155';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207132155';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207132155';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207132155';
-import * as P from './pages.js?v=20261207132155';
+} from './engine/league.js?v=20261207132714';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207132714';
+import { manualResult } from './engine/sim.js?v=20261207132714';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207132714';
+import { playedGames, teamView } from './engine/records.js?v=20261207132714';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207132714';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207132714';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207132714';
+import * as P from './pages.js?v=20261207132714';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -83,10 +83,17 @@ function render() {
   }
   document.getElementById('nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === page ? 'active' : ''}">${l}</a>`).join('');
   document.getElementById('clock').innerHTML = clock();
+  // Keep the reader's place: refreshing after an action must not move the page.
+  const y = window.scrollY;
   app.innerHTML = out;
-  const act = document.querySelector('.daystrip .day.active');
-  if (act) act.scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (!navigating) window.scrollTo(0, y);
+  navigating = false;
+  // Center the selected day in the date strip without scrolling the page.
+  const strip = document.getElementById('daystrip');
+  const act = strip?.querySelector('.day.active');
+  if (strip && act) strip.scrollLeft = act.offsetLeft - strip.offsetLeft - (strip.clientWidth - act.offsetWidth) / 2;
 }
+let navigating = false;
 
 // ---------- match report / score entry ----------
 const modal = document.getElementById('modal');
@@ -595,6 +602,7 @@ document.addEventListener('input', e => {
 });
 
 window.addEventListener('hashchange', () => {
+  navigating = true;
   render();
   window.scrollTo(0, 0);
 });

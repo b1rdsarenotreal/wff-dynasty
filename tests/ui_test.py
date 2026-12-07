@@ -52,6 +52,14 @@ with sync_playwright() as p:
     shot(pg, "02-matches", False)
     pg.click(".clock >> text=Day ▸")
     go(pg, "matches")
+    # Simming one game keeps the page where it is
+    pg.locator(".mr:has(.mr-score.pending)").nth(3).scroll_into_view_if_needed()
+    pg.evaluate("window.scrollTo(0, 400)")
+    before = pg.evaluate("window.scrollY")
+    pg.locator(".mr:has(.mr-score.pending) >> text=Sim").nth(3).click()
+    pg.wait_for_timeout(200)
+    after = pg.evaluate("window.scrollY")
+    assert abs(after - before) < 5, f"page stayed put after a sim ({before} -> {after})"
     pg.locator(".mr:has(.mr-score.pending)").first.click()
     pg.wait_for_selector("dialog[open] [data-ls]")
     for side, runs in (("away", [0, 1, 0, 0, 2, 0, 0]), ("home", [0, 0, 0, 1, 0, 0, 1])):
