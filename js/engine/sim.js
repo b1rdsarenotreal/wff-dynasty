@@ -1,0 +1,133 @@
+// Inning-by-inning fastpitch game simulation.
+// 7 innings, international tiebreaker (runner on 2nd) from the 8th,
+// WBSC run-ahead rule: 20 after 3, 15 after 4, 7 after 5+.
+import { rand, randInt, normal, poisson } from './rng.js';
+
+export const REGULATION = 7;
+
+export function runRuleMargin(inning) {
+  if (inning >= REGULATION) return Infinity;
+  if (inning >= 5) return 7;
+  if (inning === 4) return 15;
+  if (inning === 3) return 20;
+  return Infinity;
+}
+
+function halfInningRuns(league, bat, field, inning) {
+  const avgPitch = (bat.pit + field.pit) / 2;
+  const base = 0.5 - 0.003 * (avgPitch - 50);
+  const diff = bat.off - (0.65 * field.pit + 0.35 * field.def);
+  let lambda = base * Math.exp(diff / 21);
+  if (inning > REGULATION) lambda = lambda * 1.25 + 0.35; // runner starts on 2nd
+  // Gamma(2) mixing gives realistic "big inning" overdispersion.
+  const g = (-Math.log(Math.max(rand(league), 1e-12)) - Math.log(Math.max(rand(league), 1e-12))) / 2;
+  return Math.min(poisson(league, lambda * g), 16);
+}
+
+function gameForm(league, r, homeBoost) {
+  return {
+    off: r.off + normal(league) * 4 + homeBoost,
+    pit: r.pit + normal(league) * 5,
+    def: r.def + normal(league) * 3,
+  };
+}
+
+/**
+ * Simulate one game. awayR/homeR are rating objects {off, pit, def}.
+ * Returns a result object compatible with manual entry.
+ */
+export function simulateGame(league, awayR, homeR, { neutral = true } = {}) {
+  const A = gameForm(league, awayR, 0);
+  const H = gameForm(league, homeR, neutral ? 0 : 1.5);
+  let a = 0;
+  let h = 0;
+  const la = [];
+  const lh = [];
+  let runRule = false;
+  for (let inn = 1; ; inn++) {
+    // Top half
+    const ra = halfInningRuns(league, A, H, inn);
+    a += ra;
+    la.push(ra);
+    if (inn >= REGULATION && h > a) {
+      lh.push('X');
+      break;
+    }
+    if (h - a >= runRuleMargin(inn)) {
+      lh.push('X');
+      runRule = true;
+      break;
+    }
+    // Bottom half
+    let rh = halfInningRuns(league, H, A, inn);
+    if (inn >= REGULATION && h + rh > a) {
+      const needed = a - h + 1;
+      const extra = rh > needed && rand(league) < 0.3 ? randInt(league, 1, Math.min(3, rh - needed)) : 0;
+      rh = needed + extra; // walk-off
+      h += rh;
+      lh.push(rh);
+      break;
+    }
+    const m = runRuleMargin(inn);
+    if (h + rh - a >= m) {
+      rh = Math.max(0, a + m - h + (rand(league) < 0.3 ? randInt(league, 0, 2) : 0));
+      h += rh;
+      lh.push(rh);
+      runRule = true;
+      break;
+    }
+    h += rh;
+    lh.push(rh);
+    if (inn >= REGULATION && h !== a) break;
+    if (a - h >= m) {
+      runRule = true;
+      break;
+    }
+    if (inn >= 14 && h === a) {
+      // Safety valve for marathon games
+      if (rand(league) < 0.5) {
+        a += 1;
+        la[la.length - 1] += 1;
+      } else {
+        h += 1;
+        lh[lh.length - 1] += 1;
+      }
+      break;
+    }
+  }
+  const innings = la.length;
+  const hitsFor = (runs, bat, field) =>
+    runs + poisson(league, Math.max(0.8, 2.6 + (bat.off - field.pit) / 25) * innings / REGULATION);
+  const errorsFor = r => poisson(league, Math.max(0.15, 0.7 + (60 - r.def) / 50));
+  return {
+    away: a,
+    home: h,
+    innings,
+    runRule,
+    extra: innings > REGULATION,
+    line: { away: la, home: lh },
+    hits: { away: hitsFor(a, A, H), home: hitsFor(h, H, A) },
+    errors: { away: errorsFor(A), home: errorsFor(H) },
+    simulated: true,
+  };
+}
+
+/** Build a result from a manually-entered score. */
+export function manualResult(away, home, innings = REGULATION) {
+  away = Math.max(0, Math.floor(+away));
+  home = Math.max(0, Math.floor(+home));
+  innings = Math.max(1, Math.floor(+innings || REGULATION));
+  if (!Number.isFinite(away) || !Number.isFinite(home)) throw new Error('Enter both scores.');
+  if (away === home) throw new Error('Fastpitch games cannot end in a tie.');
+  return {
+    away,
+    home,
+    innings,
+    runRule: innings < REGULATION,
+    extra: innings > REGULATION,
+    line: null,
+    hits: null,
+    errors: null,
+    simulated: false,
+  };
+}
