@@ -20,7 +20,7 @@ Your dynasty autosaves in the browser. Use **Settings → Export save** to back 
 | AO | Asia-Oceania Fastpitch Confederation | AOFC |
 | AF | African Fastpitch Confederation | AFFC |
 
-There are 81 nations, each with Offense, Pitching, Defense and Potential ratings. Ratings drift toward Potential every off-season.
+There are 80 nations, each with Batting, Pitching, Fielding and Potential ratings. Ratings drift toward Potential every off-season.
 
 ## Calendar
 
@@ -51,13 +51,16 @@ You can edit importance values and bonus tables in Settings.
 
 ## What's in the app
 
-- **Home:** a stat band (games final, World No. 1, latest champion, next event), Up next with sim buttons, the ranking, the year's calendar with host cities, confederation leaders, latest results and headlines.
-- **Schedule:** week chips and day-by-day scoreboard cards with line scores, venues and the winner's colors. Filter by event, confederation, top-10 nations or managed nations.
-- **Standings:** every group table with W-L, PCT, GB, runs, run differential, streak and the knockout cut line.
-- **Rankings:** the full table with points, movement, the year's record and rating, a top-8 history chart and the formula.
-- **Tournaments:** each event with a champion banner, host venue, qualified nations, final standings with bonus points, the bracket, groups and every game.
-- **Nations:** a sortable table, then each nation's page with a colored header, stat band, rating bars, ranking history, its schedule and results, program history year by year, head-to-head records and commissioner edits.
-- **Confederations, History and Records:** member tables, champions by year, medal table, hosts, the most titles, biggest wins, most runs, win streaks, best seasons, no-hitters and longest games.
+- **Masthead clock:** the next match day and the events under way, with Day / Week / Season buttons always at hand (and "Begin next year" when the season is over).
+- **Overview:** the featured event (live, or a countdown), today's match centre, the World Ranking top 10, the *Road to* the next World Cup or Olympics (confirmed and projected qualifiers by confederation), the current holder of every title and the news.
+- **Match Centre:** a day strip for the whole year and every match grouped by competition, with filters for competitions, confederations, the top 10 or your own nations. Click a match for its report (line score, R/H/E, venue, ranking points and previous meetings) or to enter its score.
+- **Competitions:** the year's calendar as a timeline and a hub for every competition and edition, with an overview (champion, format, venue, final standings), matches, groups or the table, the knockout bracket and qualification. Each competition also has a roll of honour and medal table across all its editions.
+- **World Ranking:** FIFA-style releases after every tournament, with total and previous points, movement, a release picker to look back at any past ranking, biggest movers, a top-8 chart and the formula.
+- **Members:** all 80 national federations with their real flags, grouped by confederation (or as a sortable table), with search. Each nation's profile has its ranking card (current, highest, lowest), fixtures and results, team strength, ranking history, honours, tournament record by competition, head-to-head and an Edit tab.
+- **Confederations, Honours, Records:** confederation pages; champions by year, medal table and hosts; most titles, releases at No. 1, World Cup and Olympic appearances, biggest wins, most runs, winning runs, no-hitters and longest matches.
+- **Federation Office:** confederations and qualification places, ranking regulations, host selection and the save archive.
+
+Flags come from the MIT-licensed [flag-icons](https://github.com/lipis/flag-icons) set, bundled as small WebP images in `js/flags.js`. Chinese Taipei uses a simplified plum-blossom flag drawn for the game. Nations you add can upload their own flag image.
 
 ## Simulation & manual entry
 

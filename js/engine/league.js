@@ -304,6 +304,20 @@ export function nextDay(league, compId = null) {
   return best;
 }
 
+/** Make the draw for any event that is next on the calendar. Returns true if one was drawn. */
+export function drawDue(league) {
+  const d = nextDay(league);
+  if (d == null) return false;
+  let drawn = false;
+  for (const c of yearCompetitions(league)) {
+    if (c.status === 'scheduled' && c.start <= d) {
+      startCompetition(league, c);
+      drawn = true;
+    }
+  }
+  return drawn;
+}
+
 export function simMatch(league, comp, match) {
   const A = league.nations[match.away];
   const H = league.nations[match.home];
@@ -454,4 +468,42 @@ export function addNation(league, { code, name, confed, overall: ovr, colors, ci
   league.nations[code] = makeNation(league, { code, name, confed, ovr, style });
   league.nations[code].rating = { off: ovr, pit: ovr, def: ovr };
   league.nations[code].ratingStart = { off: ovr, pit: ovr, def: ovr };
+}
+
+/**
+ * The next World Cup or Olympics and how each confederation's places stand:
+ * decided from a finished confed championship, otherwise projected from the ranking.
+ */
+export function roadTo(league) {
+  const y = league.year;
+  const target = isWorldCupYear(y) || isOlympicYear(y) ? y : isWorldCupYear(y + 1) || isOlympicYear(y + 1) ? y + 1 : null;
+  if (!target) return null;
+  const key = isWorldCupYear(target) ? `WC${target}` : `OG${target}`;
+  const isWC = key.startsWith('WC');
+  const comp = league.competitions.find(c => c.id === `${target}-${key.slice(0, 2)}`);
+  const host = league.hosts[key] || null;
+  const slots = isWC ? league.settings.worldCupSlots : league.settings.olympicSlots;
+  const size = isWC ? league.settings.worldCupSize : league.settings.olympicsSize;
+  const taken = new Set(host ? [host] : []);
+  const rows = [];
+  for (const cf of league.confeds) {
+    const n = slots[cf.id] || 0;
+    const champ = league.competitions.find(c => c.type === 'confed' && c.confed === cf.id && c.year === target - 1);
+    const decided = champ && champ.status === 'done';
+    const order = decided ? champ.placements : rankingTable(league, cf.id).map(x => x.code);
+    const picks = [];
+    for (const code of order) {
+      if (picks.length >= n) break;
+      if (taken.has(code) || league.nations[code]?.confed !== cf.id) continue;
+      picks.push(code);
+      taken.add(code);
+    }
+    rows.push({ confed: cf, slots: n, picks, decided, champ });
+  }
+  const wild = [];
+  for (const n of rankingTable(league)) {
+    if (taken.size + wild.length >= size) break;
+    if (!taken.has(n.code)) wild.push(n.code);
+  }
+  return { key, year: target, isWC, name: isWC ? `${target} WFF World Cup` : `${target} Olympic Softball Tournament`, host, city: hostCity(league, key, host), comp, rows, wild, size, final: !!comp };
 }

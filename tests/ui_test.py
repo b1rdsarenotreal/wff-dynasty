@@ -1,5 +1,5 @@
 """UI smoke test: serves the app, walks every page, enters a line score,
-sims through a season and into the next, and fails on any page error.
+plays through a season and into the next, and fails on any page error.
 Run: python3 tests/ui_test.py   (Playwright + Chromium)
 Screenshots go to $SHOTS (default ./shots)."""
 import os, sys, threading, http.server, functools
@@ -19,19 +19,26 @@ def shot(pg, name, full=True):
     pg.wait_for_timeout(150)
     pg.screenshot(path=f"{OUT}/{name}.png", full_page=full)
 
+def go(pg, h):
+    pg.goto(URL + "#" + h)
+    pg.wait_for_selector("#app > *")
+    assert "Something went wrong" not in pg.inner_text("#app"), h
+
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1400, "height": 950})
     pg.on("pageerror", lambda e: errors.append(str(e)))
-    pg.on("console", lambda m: m.type == "error" and "fonts.g" not in m.text and "Failed to load resource" not in m.text and errors.append(m.text))
+    pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(m.text))
     pg.goto(URL)
-    pg.wait_for_selector(".kpis")
-    shot(pg, "01-home", False)
-    # Sim the first day, then enter a line score in the box score dialog
-    pg.click("text=Sim next day")
-    pg.goto(URL + "#schedule"); pg.wait_for_selector(".gc")
-    shot(pg, "02-schedule", False)
-    pg.locator("article.gc:not(.won-away):not(.won-home)").first.click()
+    pg.wait_for_selector(".feature")
+    shot(pg, "01-overview", False)
+    # Play the first match day from the masthead clock, then enter a line score
+    pg.click(".clock >> text=Day ▸")
+    go(pg, "matches"); pg.wait_for_selector(".mr")
+    shot(pg, "02-matches", False)
+    pg.click(".clock >> text=Day ▸")
+    go(pg, "matches")
+    pg.locator(".mr:has(.mr-score.pending)").first.click()
     pg.wait_for_selector("dialog[open] [data-ls]")
     for side, runs in (("away", [0, 1, 0, 0, 2, 0, 0]), ("home", [0, 0, 0, 1, 0, 0, 1])):
         for i, r in enumerate(runs):
@@ -40,45 +47,59 @@ with sync_playwright() as p:
     shot(pg, "03-entry", False)
     pg.click("dialog >> text=Save result")
     pg.wait_for_selector("dialog[open] table.ls .tot")
-    assert pg.locator("dialog .box-big").inner_text().replace("\n", "").startswith("3"), "line score total"
-    shot(pg, "04-boxscore", False)
+    assert pg.locator("dialog .rp-big").inner_text().replace("\n", "").startswith("3"), "line score total"
+    shot(pg, "04-report", False)
     pg.click("dialog >> text=Done")
-    # Manage a nation, sim the year (stops at its game), then finish
-    pg.goto(URL + "#nation-CAN"); pg.wait_for_selector(".hero")
-    pg.click("text=☆ Manage")
-    pg.goto(URL + "#home"); pg.click("text=Sim to end of 2021")
+    # Manage a nation: the season sim stops at its match
+    go(pg, "nation-CAN"); pg.click("text=☆ Manage this nation")
+    pg.click(".clock >> text=Season ⏭")
     pg.wait_for_selector("dialog[open]")
-    assert "Canada" in pg.locator("dialog").inner_text(), "paused at managed game"
+    assert "Canada" in pg.locator("dialog").inner_text(), "paused at managed match"
     pg.click("dialog >> text=Simulate it"); pg.click("dialog >> text=Done")
-    pg.goto(URL + "#nation-CAN"); pg.click("text=★ Managed")
-    pg.goto(URL + "#home"); pg.click("text=Sim to end of 2021")
-    pg.wait_for_selector("button:has-text(\"Advance to 2022\")")
-    for name, h in [("05-standings", "standings"), ("06-rankings", "rankings"), ("07-event-nl", "event-2021-NL"),
-                    ("08-event-pafc", "event-2021-CF-PA"), ("09-nations", "nations"), ("10-nation", "nation-USA"),
-                    ("11-nation-history", "nation-USA-history"), ("12-nation-h2h", "nation-USA-h2h"), ("13-confeds", "confeds"),
-                    ("14-confed", "confed-EU"), ("15-history", "history"), ("16-records", "records"), ("17-settings", "settings"),
-                    ("18-nation-edit", "nation-JPN-edit")]:
-        pg.goto(URL + "#" + h); pg.wait_for_selector("#app > *")
-        assert "Something went wrong" not in pg.inner_text("#app"), h
+    go(pg, "nation-CAN"); pg.click("text=★ You manage this nation")
+    pg.click(".clock >> text=Season ⏭")
+    pg.wait_for_selector(".clock >> text=Begin 2022")
+    for name, h in [("05-overview-done", "home"), ("06-competitions", "competitions"), ("07-hub-nl", "c-2021-NL"),
+                    ("08-ranking", "ranking"), ("09-members", "members"), ("10-nation", "nation-USA"),
+                    ("11-nation-record", "nation-USA-record"), ("12-nation-h2h", "nation-USA-h2h"), ("13-confeds", "confeds"),
+                    ("14-confed", "confed-EU"), ("15-honours", "honours"), ("16-records", "records"), ("17-office", "office"),
+                    ("18-family", "family-confed"), ("19-nation-edit", "nation-TPE-edit"), ("20-nation-matches", "nation-JPN-matches")]:
+        go(pg, h)
         shot(pg, name)
-    pg.goto(URL + "#home"); pg.click("button:has-text(\"Advance to 2022\")")
-    pg.wait_for_selector("text=2022 Season")
-    pg.click("text=Sim to end of 2022")
-    pg.goto(URL + "#event-2022-WC"); pg.wait_for_selector(".champ-banner")
-    shot(pg, "19-worldcup")
-    pg.goto(URL + "#home"); shot(pg, "20-home-2022")
-    # Friendly form
-    pg.click("button:has-text(\"Advance to 2023\")"); pg.goto(URL + "#schedule"); pg.click("text=+ Friendly")
-    pg.wait_for_selector("#fr-away"); pg.click("text=Add friendly")
+    # Competition hub tabs
+    go(pg, "c-2021-CF-PA")
+    for t in ["Groups", "Knockout", "Qualification", "Matches"]:
+        pg.click(f".tabs >> text={t}")
+        assert "Something went wrong" not in pg.inner_text("#app"), t
+    shot(pg, "21-hub-pafc-matches", False)
+    pg.click(".tabs >> text=Knockout"); shot(pg, "22-hub-pafc-ko", False)
+    # Member search and table view
+    go(pg, "members"); pg.fill("#member-search", "ital"); pg.wait_for_timeout(400)
+    assert pg.locator(".member").count() == 1, "search filters members"
+    pg.click(".seg >> text=Table")
+    # Ranking release picker
+    go(pg, "ranking"); pg.select_option("select[data-act-change=release]", index=3)
+    # Next season: World Cup
+    pg.click(".clock >> text=Begin 2022")
+    pg.wait_for_selector(".feature >> text=2022 WFF Nations League")
+    assert "World Cup 2022" in pg.inner_text("#app"), "road to the World Cup shown"
+    shot(pg, "23-overview-2022", False)
+    pg.click(".clock >> text=Season ⏭")
+    go(pg, "c-2022-WC"); pg.wait_for_selector(".champion")
+    shot(pg, "24-worldcup")
+    pg.click(".tabs >> text=Knockout"); shot(pg, "25-worldcup-ko", False)
+    pg.click(".clock >> text=Begin 2023")
+    go(pg, "home"); shot(pg, "26-overview-2023", False)
+    go(pg, "matches"); pg.click("text=+ Arrange a friendly"); pg.wait_for_selector("#fr-away"); pg.click("dialog >> text=Arrange friendly")
     # Mobile
     m = b.new_page(viewport={"width": 390, "height": 844})
     m.on("pageerror", lambda e: errors.append(str(e)))
-    m.goto(URL + "#schedule"); m.wait_for_selector(".page-head")
-    sw = m.evaluate("document.documentElement.scrollWidth")
-    m.screenshot(path=f"{OUT}/21-mobile.png")
-    m.goto(URL + "#nation-JPN"); m.wait_for_selector(".hero"); m.screenshot(path=f"{OUT}/22-mobile-nation.png", full_page=False)
-    print("mobile scrollWidth", sw)
-    assert sw <= 392, "no sideways scroll on phones"
+    for h in ["matches", "nation-JPN", "ranking", "home"]:
+        m.goto(URL + "#" + h); m.wait_for_selector("#app > *")
+        sw = m.evaluate("document.documentElement.scrollWidth")
+        assert sw <= 392, f"no sideways scroll on phones ({h}: {sw})"
+    m.goto(URL + "#matches"); m.wait_for_selector(".page-head"); m.screenshot(path=f"{OUT}/27-mobile-matches.png")
+    m.goto(URL + "#nation-JPN"); m.wait_for_selector(".profile"); m.screenshot(path=f"{OUT}/28-mobile-nation.png")
     b.close()
 srv.shutdown()
 print("errors:", errors)
