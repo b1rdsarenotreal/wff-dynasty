@@ -2,17 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady,
-} from './engine/league.js?v=20261207125921';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207125921';
-import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207125921';
+} from './engine/league.js?v=20261207132155';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207132155';
+import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207132155';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207132155';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207125921';
+} from './engine/records.js?v=20261207132155';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207125921';
+} from './ui.js?v=20261207132155';
 
 let L, S;
 export function bindViews(league, state) {
@@ -92,7 +93,8 @@ export function home() {
   <div class="ov-grid">
     <section class="card">
       <div class="card-head"><h2>Match centre</h2><span class="muted">${showDay != null ? dayLabel(y, showDay) : ''}</span><a class="more" href="#matches">All matches →</a></div>
-      ${dayGames.length ? groupedMatches(dayGames) : done ? `<div class="empty">The ${y} international calendar is complete.<br><button class="btn gold" data-act="advance" style="margin-top:12px">Begin ${y + 1} ▶</button></div>` : `<div class="empty">${f ? `The ${esc(f.name)} opens ${dayLabel(y, f.start)}.` : ''}<br>The draw for each event is made on its opening day.</div>`}
+      ${openingDraws(showDay)}
+      ${dayGames.length ? timedMatches(dayGames, y) : openingCount(showDay) ? '' : done ? `<div class="empty">The ${y} international calendar is complete.<br><button class="btn gold" data-act="advance" style="margin-top:12px">Begin ${y + 1} ▶</button></div>` : `<div class="empty">${f ? `The ${esc(f.name)} opens ${dayLabel(y, f.start)}.` : ''}<br>The draw for each event is made on its opening day.</div>`}
       ${recent.length && d != null ? `<h3 style="margin-top:18px">Latest results</h3><div class="mc-list">${recent.map(g => matchRow(g.comp, g.match, { showComp: true, showDate: true })).join('')}</div>` : ''}
     </section>
     <section class="card">
@@ -110,6 +112,16 @@ export function home() {
   </div>
   <section class="card" style="margin-top:16px"><div class="card-head"><h2>News</h2></div>
     <ul class="news">${L.log.slice(0, 8).map(e => `<li><span class="when">${e.day && e.day < 366 ? dayLabel(e.year, e.day, { weekday: false }) + ' ' : ''}${e.year}</span><span>${esc(e.text)}</span></li>`).join('') || '<li class="muted">The World Fastpitch Federation era begins in 2021.</li>'}</ul></section>`;
+}
+
+function openingCount(day) {
+  return day == null ? 0 : yearCompetitions(L).filter(c => c.status === 'scheduled' && c.start === day).length;
+}
+function openingDraws(day) {
+  if (day == null) return '';
+  const cs = yearCompetitions(L).filter(c => c.status === 'scheduled' && c.start === day);
+  if (!cs.length) return '';
+  return `<div class="hint" style="margin-bottom:12px"><b>Opening day${cs.length > 1 ? 's' : ''}:</b> ${cs.map(c => `${eventBadge(c)} <a href="#" data-act="goto-draw" data-comp="${c.id}">${c.draw && c.draw.kind === 'pots' && !drawComplete(c) ? 'run the draw' : 'see the draw'}</a>`).join(' · ')}<br><span class="small muted">Any draw you don't run is completed automatically when you play the day.</span></div>`;
 }
 
 function featureBanner(c) {
@@ -143,6 +155,20 @@ function roadCard(r) {
     ${r.lcq ? `<div class="road-row"><span class="road-cf"><span class="cbadge" style="--cc:#8e3b8e">Last chance</span><small>${r.lcq.places} place${r.lcq.places === 1 ? '' : 's'}</small></span><span class="road-picks">${r.lcq.qualified ? r.lcq.qualified.map(c => `<a class="qchip in" href="#nation-${c}">${flag(c, 20)}${esc(c)}</a>`).join('') : r.lcq.entrants ? r.lcq.entrants.map(c => `<a class="qchip proj" href="#nation-${c}">${flag(c, 20)}${esc(c)}</a>`).join('') : '<span class="muted small">Field set after the confederation championships</span>'}</span><span class="small ${r.lcq.qualified ? 'good' : 'muted'}">${r.lcq.comp ? `<a href="#c-${r.lcq.comp.id}">${r.lcq.qualified ? 'Decided' : r.lcq.entrants ? 'Contenders' : 'Last-Chance Qualifier'}</a>${r.lcq.comp.status === 'scheduled' ? ` · ${dayLabel(r.lcq.comp.year, r.lcq.comp.start, { weekday: false })}` : ''}` : ''}</span></div>` : ''}
     ${r.wild.length ? `<div class="road-row"><span class="road-cf"><span class="cbadge" style="--cc:#5d6078">Wildcard</span><small>by ranking</small></span><span class="road-picks">${r.wild.map(c => `<a class="qchip ${r.final ? 'in' : 'proj'}" href="#nation-${c}">${flag(c, 20)}${esc(c)}</a>`).join('')}</span><span class="small muted">Best-ranked of the rest</span></div>` : ''}</div>
   </section>`;
+}
+
+/** A day's games in the order they start (all at local evening times), with your time and local time. */
+function timedMatches(games, year) {
+  const sch = scheduleDay(L, year, games);
+  const sorted = games.slice().sort((a, b) => sch.get(a.match.id).utc - sch.get(b.match.id).utc || a.comp.start - b.comp.start);
+  let last = null;
+  const rows = sorted.map(g => {
+    const t = sch.get(g.match.id);
+    const sep = last != null && t.utc !== last ? ' tsep' : '';
+    last = t.utc;
+    return matchRow(g.comp, g.match, { showComp: true, time: t }).replace('class="mr"', `class="mr${sep}"`);
+  });
+  return `<p class="small muted" style="margin:0 0 8px">In start order. Big times are your time (${esc(viewerZoneName())}); the small line is the local time at the venue. Each venue's last games start at 6:00 PM local, earlier ones every 2½ hours (busy venues use more than one field).</p><div class="mc-list timed">${rows.join('')}</div>`;
 }
 
 function groupedMatches(games, opts = {}) {
@@ -201,9 +227,10 @@ export function matches() {
   </div>
   <section class="card">
     <div class="card-head"><h2>${day != null ? dayLabel(y, day) : 'No matches'}</h2><span class="muted">${games.length} match${games.length === 1 ? '' : 'es'}</span>
+      <div class="seg" style="margin-left:8px"><button class="${(S.mcView || 'time') === 'time' ? 'active' : ''}" data-act="mc-view" data-v="time">By start time</button><button class="${S.mcView === 'comp' ? 'active' : ''}" data-act="mc-view" data-v="comp">By competition</button></div>
       ${isCur && day === nd && !yearComplete(L) ? '<span class="more"><button class="btn primary sm" data-act="sim" data-scope="day">Play this match day</button></span>' : ''}</div>
     ${opening.map(c => `<div class="hint" style="margin-bottom:10px">${eventBadge(c)} <b>${esc(c.name)}</b> opens today: ${hostLine(c)}. ${c.draw ? `<a href="#" data-act="goto-draw" data-comp="${c.id}">Run the draw</a>, or it is completed automatically when you play the day.` : 'The draw is made automatically when you play the day.'}</div>`).join('')}
-    ${games.length ? groupedMatches(games) : `<div class="empty">${opening.length ? 'Matches appear once the draw is made. Play the day to begin.' : 'No matches for this filter.'}</div>`}
+    ${games.length ? ((S.mcView || 'time') === 'time' ? timedMatches(games, y) : groupedMatches(games)) : `<div class="empty">${opening.length ? 'Matches appear once the draw is made. Play the day to begin.' : 'No matches for this filter.'}</div>`}
   </section>`;
 }
 

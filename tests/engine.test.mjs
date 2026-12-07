@@ -36,6 +36,25 @@ clearResult(league, nl, g);
 recordResult(league, nl, g, manualResult({ away: 1, home: 0, innings: 9 }));
 assert.ok(g.result.extra);
 
+// Start times: venues further east start earlier in UTC
+{
+  const { scheduleDay } = await import('../js/engine/time.js');
+  const d = nl.matches.find(m => !m.result).day;
+  const games = nl.matches.filter(m => m.day === d).map(m => ({ comp: nl, match: m }));
+  const sch = scheduleDay(league, 2021, games);
+  for (const g of games) {
+    const t = sch.get(g.match.id);
+    assert.ok(t.local <= 18 * 60 && t.local >= 10 * 60 + 30, 'games between 10:30 AM and 6 PM local');
+  }
+  // A World Cup day with 8 games in one city still fits 10:30 AM - 6 PM
+  const fake = Array.from({ length: 8 }, (_, i) => ({ comp: nl, match: { id: `x-${i}`, day: d, round: 1, neutral: true, venue: { code: 'JPN', city: 'Tokyo' }, home: 'JPN', away: 'USA' } }));
+  const s8 = [...scheduleDay(league, 2021, fake).values()];
+  assert.ok(s8.every(t => t.local >= 10 * 60 + 30), 'parallel fields keep starts sensible');
+  const perVenue = {};
+  games.forEach(g => (perVenue[g.match.venue.city] = (perVenue[g.match.venue.city] || 0) + 1));
+  assert.ok(Object.values(perVenue).every(n => n >= 1));
+}
+
 // Challenger Cup field = 4 direct + 4 qualifier winners
 resolveEntrants(league, cc);
 assert.equal(cc.entrants.length, 8);

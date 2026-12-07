@@ -1,14 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady,
-} from './engine/league.js?v=20261207125921';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207125921';
-import { manualResult } from './engine/sim.js?v=20261207125921';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207125921';
-import { playedGames, teamView } from './engine/records.js?v=20261207125921';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207125921';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207125921';
-import * as P from './pages.js?v=20261207125921';
+} from './engine/league.js?v=20261207132155';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207132155';
+import { manualResult } from './engine/sim.js?v=20261207132155';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207132155';
+import { playedGames, teamView } from './engine/records.js?v=20261207132155';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207132155';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207132155';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207132155';
+import * as P from './pages.js?v=20261207132155';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -113,6 +114,7 @@ function openReport(id) {
       <div class="facts">
         <div><small>Competition</small><b>${esc(c.name)}</b></div><div><small>Stage</small><b>${esc(m.stage)}</b></div>
         <div><small>Date</small><b>${dayLabel(c.year, m.day)}, ${c.year}</b></div><div><small>Venue</small><b>${venueText(m)}</b></div>
+        ${startFact(c, m)}
         ${m.points ? `<div><small>Ranking points</small><b>${esc(m.away)} ${signed(m.points.away)} · ${esc(m.home)} ${signed(m.points.home)}</b></div>` : ''}
         <div><small>Result</small><b>${r.simulated ? 'Simulated' : 'Entered by you'}</b></div>
       </div>`;
@@ -142,6 +144,13 @@ modal.addEventListener('close', () => {
   modalMatch = null;
   extraInnings = 0;
 });
+
+function startFact(c, m) {
+  const games = c.matches.filter(x => x.day === m.day).map(x => ({ comp: c, match: x }));
+  for (const cc of L.competitions) if (cc !== c && cc.year === c.year) for (const x of cc.matches) if (x.day === m.day) games.push({ comp: cc, match: x });
+  const t = scheduleDay(L, c.year, games).get(m.id);
+  return t ? `<div><small>First pitch</small><b>${formatTime(t.utc, t.tz)} local · ${formatTime(t.utc)} ${esc(viewerZoneName())}</b></div>` : '';
+}
 
 function readEntry() {
   const g = sel => modal.querySelector(sel)?.value ?? '';
@@ -274,6 +283,10 @@ const actions = {
   },
   'nation-confed'(el) {
     S.nationConfed = el.dataset.cf;
+    render();
+  },
+  'mc-view'(el) {
+    S.mcView = el.dataset.v;
     render();
   },
   'members-view'(el) {

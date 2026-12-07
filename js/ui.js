@@ -1,8 +1,9 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207125921';
-import { rankingTable } from './engine/rankings.js?v=20261207125921';
-import { winnerOf } from './engine/tournament.js?v=20261207125921';
-import { FLAGS } from './flags.js?v=20261207125921';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207132155';
+import { rankingTable } from './engine/rankings.js?v=20261207132155';
+import { winnerOf } from './engine/tournament.js?v=20261207132155';
+import { formatTime } from './engine/time.js?v=20261207132155';
+import { FLAGS } from './flags.js?v=20261207132155';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -141,7 +142,7 @@ export function statusText(r, { long = false } = {}) {
 }
 
 // ---------- match centre row ----------
-export function matchRow(comp, m, { showComp = false, showDate = false } = {}) {
+export function matchRow(comp, m, { showComp = false, showDate = false, time = null } = {}) {
   const r = m.result;
   const aw = r && r.away > r.home;
   const sideCls = isAway => (r ? ((isAway ? aw : !aw) ? 'win' : 'loss') : '');
@@ -153,7 +154,7 @@ export function matchRow(comp, m, { showComp = false, showDate = false } = {}) {
     : `<button class="btn sm" data-act="box" data-id="${m.id}">Enter</button><button class="btn sm ghost" data-act="sim-match" data-id="${m.id}">Sim</button>`;
   const name = code => `<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${L.settings.managed.includes(code) ? '<span class="star">★</span>' : ''}`;
   return `<div class="mr" data-act="box" data-id="${m.id}" tabindex="0">
-    <span class="mr-stage">${showComp ? eventBadge(comp) + ' ' : ''}${esc(m.stage)}${showDate && r ? ` <em>${dayLabel(comp.year, m.day, { weekday: false })}</em>` : ''}</span>
+    ${time ? `<span class="mr-time"><b>${formatTime(time.utc)}</b><small>${formatTime(time.utc, time.tz)} in ${esc(time.city)}</small><span class="mr-stage">${showComp ? eventBadge(comp) + ' ' : ''}${esc(m.stage)}</span></span>` : `<span class="mr-stage">${showComp ? eventBadge(comp) + ' ' : ''}${esc(m.stage)}${showDate && r ? ` <em>${dayLabel(comp.year, m.day, { weekday: false })}</em>` : ''}</span>`}
     <span class="mr-team away ${sideCls(true)}">${name(m.away)}${flag(m.away, 30)}</span>
     ${score}
     <span class="mr-team home ${sideCls(false)}">${flag(m.home, 30)}${name(m.home)}${m.neutral ? '' : '<span class="host-tag" title="Playing at home">H</span>'}</span>
