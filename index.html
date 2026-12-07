@@ -4,22 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WFF Dynasty</title>
-  <meta name="claude:search" content="A FIFA-style international softball dynasty simulator for the fictional World Fastpitch Federation, starting in 2021. Simulate or hand-enter scores for Nations League, confederation championships, World Cups and Olympics, and follow a world ranking. Dark sports-dashboard look with optic-yellow accents.">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥎</text></svg>">
+  <meta name="claude:search" content="A FIFA-style international softball dynasty simulator for the fictional World Fastpitch Federation, starting in 2021. Simulate or hand-enter line scores for the Nations League, confederation championships, World Cups and Olympics, day by day, and follow a world ranking. Indigo scoreboard header with trophy-gold accents and flag-stripe nation badges.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><circle cx='20' cy='20' r='18' fill='%2316133d'/><circle cx='20' cy='20' r='11' fill='%23f2b705'/></svg>">
 </head>
 <body>
-  <header class="top">
-    <a href="#season" class="brand"><span class="ball">🥎</span><span><b>WFF</b> Dynasty<small>World Fastpitch Federation</small></span></a>
-    <nav>
-      <a href="#season">Season <span id="yearpill" class="pill"></span></a>
-      <a href="#rankings">Rankings</a>
-      <a href="#nations">Nations</a>
-      <a href="#history">History</a>
-      <a href="#options">Settings</a>
-    </nav>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="WFF Dynasty home">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="18.5" fill="#f2b705"/>
+        <path d="M5 20h30M20 1.5c-6 5-8.5 11-8.5 18.5S14 33.5 20 38.5M20 1.5c6 5 8.5 11 8.5 18.5S26 33.5 20 38.5" fill="none" stroke="#16133d" stroke-width="1.6" opacity=".55"/>
+        <path d="M9 8c4 3.5 6 7.6 6 12s-2 8.5-6 12M31 8c-4 3.5-6 7.6-6 12s2 8.5 6 12" fill="none" stroke="#c8233a" stroke-width="2" stroke-dasharray="2.4 1.8" stroke-linecap="round"/>
+      </svg>
+      <span><b>WFF Dynasty</b><small>World Fastpitch Federation</small></span>
+    </a>
+    <div class="season-picker" id="season-picker"></div>
+    <nav id="nav" class="nav" aria-label="Main"></nav>
   </header>
-  <main id="app"></main>
+  <main id="app" class="app"><p class="muted">Loading…</p></main>
+  <dialog id="modal"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

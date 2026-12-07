@@ -97,7 +97,7 @@ export function simulateGame(league, awayR, homeR, { neutral = true } = {}) {
   }
   const innings = la.length;
   const hitsFor = (runs, bat, field) =>
-    runs + poisson(league, Math.max(0.8, 2.6 + (bat.off - field.pit) / 25) * innings / REGULATION);
+    runs + poisson(league, Math.max(1.5, 3.4 + (bat.off - field.pit) / 25) * innings / REGULATION);
   const errorsFor = r => poisson(league, Math.max(0.15, 0.7 + (60 - r.def) / 50));
   return {
     away: a,
@@ -112,22 +112,41 @@ export function simulateGame(league, awayR, homeR, { neutral = true } = {}) {
   };
 }
 
-/** Build a result from a manually-entered score. */
-export function manualResult(away, home, innings = REGULATION) {
-  away = Math.max(0, Math.floor(+away));
-  home = Math.max(0, Math.floor(+home));
-  innings = Math.max(1, Math.floor(+innings || REGULATION));
-  if (!Number.isFinite(away) || !Number.isFinite(home)) throw new Error('Enter both scores.');
+/**
+ * Build a result from a manually-entered score. Either give run totals, or a
+ * line score (runs per inning; the home side's last cell may be 'X'), which
+ * then sets the totals. Hits and errors are optional.
+ */
+export function manualResult({ away, home, innings, line = null, hits = null, errors = null }) {
+  const num = v => (v === '' || v == null ? null : Math.max(0, Math.floor(+v)));
+  if (line) {
+    const a = line.away.map(num);
+    const h = line.home.map(v => (String(v).toUpperCase() === 'X' ? 'X' : num(v)));
+    const n = Math.max(a.findLastIndex(v => v != null), h.findLastIndex(v => v != null)) + 1;
+    if (n > 0) {
+      line = { away: a.slice(0, n).map(v => v ?? 0), home: h.slice(0, n).map(v => v ?? 0) };
+      away = line.away.reduce((x, y) => x + y, 0);
+      home = line.home.reduce((x, y) => x + (y === 'X' ? 0 : y), 0);
+      innings = n;
+    } else line = null;
+  }
+  away = num(away);
+  home = num(home);
+  innings = num(innings) || REGULATION;
+  if (away == null || home == null) throw new Error('Enter both scores.');
   if (away === home) throw new Error('Fastpitch games cannot end in a tie.');
+  const he = (o, k) => (o && num(o[k]) != null ? num(o[k]) : null);
+  const hasH = hits && (he(hits, 'away') != null || he(hits, 'home') != null);
+  const hasE = errors && (he(errors, 'away') != null || he(errors, 'home') != null);
   return {
     away,
     home,
     innings,
     runRule: innings < REGULATION,
     extra: innings > REGULATION,
-    line: null,
-    hits: null,
-    errors: null,
+    line,
+    hits: hasH ? { away: he(hits, 'away') ?? 0, home: he(hits, 'home') ?? 0 } : null,
+    errors: hasE ? { away: he(errors, 'away') ?? 0, home: he(errors, 'home') ?? 0 } : null,
     simulated: false,
   };
 }

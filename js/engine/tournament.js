@@ -1,9 +1,11 @@
-// Generic tournament engine: optional round-robin groups, then a knockout bracket.
+// Generic tournament engine: round-robin groups (or Nations League pool weeks),
+// then a knockout bracket. Every match carries a day of the year and a venue.
 import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js';
+import { shuffle } from './rng.js';
 
-const GROUP_NAMES = 'ABCDEFGH';
+const LETTERS = 'ABCDEFGHIJKLMNOP';
 
-export function makeCompetition({ id, type, name, short, year, confed = null, host = null, entrants, format, qualifiesFor = null }) {
+export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null }) {
   return {
     id,
     type,
@@ -12,23 +14,28 @@ export function makeCompetition({ id, type, name, short, year, confed = null, ho
     year,
     confed,
     host,
+    city,
+    start,
     entrants: entrants.slice(),
     format: { groups: 1, koSize: 4, thirdPlace: true, ...format },
+    poolHosts,
     groups: [],
     matches: [],
     koRounds: [],
+    koStart: null,
     status: 'scheduled',
     placements: [],
     bonus: {},
     qualifiesFor,
-    qualified: null,
     seq: 0,
   };
 }
 
-function newMatch(comp, { away, home, stage, round, ko = false, group = null }) {
-  const isHostGame = comp.host && (away === comp.host || home === comp.host);
-  if (isHostGame && away === comp.host) [away, home] = [home, away];
+export function newMatch(comp, { away, home, stage, round, day, ko = false, group = null, venue = null }) {
+  venue = venue || (comp.host ? { code: comp.host, city: comp.city } : null);
+  const homeNation = venue?.code;
+  const isHostGame = homeNation && (away === homeNation || home === homeNation);
+  if (isHostGame && away === homeNation) [away, home] = [home, away];
   const m = {
     id: `${comp.id}-${++comp.seq}`,
     away,
@@ -36,8 +43,10 @@ function newMatch(comp, { away, home, stage, round, ko = false, group = null }) 
     stage,
     group,
     round,
+    day,
     ko,
     neutral: !isHostGame,
+    venue,
     result: null,
     points: null,
   };
@@ -45,7 +54,7 @@ function newMatch(comp, { away, home, stage, round, ko = false, group = null }) 
   return m;
 }
 
-function roundRobin(teams) {
+export function roundRobin(teams) {
   const t = teams.slice();
   if (t.length % 2) t.push(null);
   const n = t.length;
@@ -73,49 +82,90 @@ export function startCompetition(league, comp) {
   if (comp.host && seeded.includes(comp.host)) seeded = [comp.host, ...seeded.filter(c => c !== comp.host)];
   comp.entrants = seeded;
   comp.status = 'active';
+  if (comp.format.pools) return buildPoolWeeks(league, comp);
   const g = comp.format.groups;
   if (g > 0) {
-    comp.groups = Array.from({ length: g }, (_, i) => ({ name: `Group ${GROUP_NAMES[i]}`, teams: [] }));
+    comp.groups = Array.from({ length: g }, (_, i) => ({ name: `Group ${LETTERS[i]}`, teams: [] }));
     seeded.forEach((code, i) => {
       const row = Math.floor(i / g);
       const col = row % 2 === 0 ? i % g : g - 1 - (i % g); // serpentine
       comp.groups[col].teams.push(code);
     });
-    let maxRounds = 0;
     const perGroup = comp.groups.map(gr => roundRobin(gr.teams));
-    perGroup.forEach(r => (maxRounds = Math.max(maxRounds, r.length)));
+    const maxRounds = Math.max(...perGroup.map(r => r.length));
     for (let r = 0; r < maxRounds; r++) {
       perGroup.forEach((rounds, gi) => {
         (rounds[r] || []).forEach(([away, home]) =>
-          newMatch(comp, { away, home, stage: comp.groups[gi].name, group: gi, round: r + 1 }),
+          newMatch(comp, { away, home, stage: comp.groups[gi].name, group: gi, round: r + 1, day: comp.start + r }),
         );
       });
     }
   } else {
+    comp.koStart = comp.start;
     buildBracket(league, comp, seeded.slice(0, comp.format.koSize).map(c => ({ code: c, group: null })));
+  }
+}
+
+/** Nations League preliminary round: pool weeks hosted around the world, one combined table. */
+function buildPoolWeeks(league, comp) {
+  const teams = comp.entrants.slice();
+  comp.groups = [{ name: 'Preliminary round', teams: teams.slice() }];
+  const weeks = comp.poolHosts.length;
+  const pools = comp.poolHosts[0].length;
+  const size = Math.ceil(teams.length / pools);
+  let round = 0;
+  for (let w = 0; w < weeks; w++) {
+    const hosts = comp.poolHosts[w].filter(h => teams.includes(h));
+    const rest = shuffle(league, teams.filter(t => !hosts.includes(t)));
+    const groups = comp.poolHosts[w].map((h, p) => (teams.includes(h) ? [h] : []));
+    for (const t of rest) {
+      const p = groups.reduce((best, g, i) => (g.length < groups[best].length ? i : best), 0);
+      if (groups[p].length < size) groups[p].push(t);
+    }
+    const rr = groups.map(g => roundRobin(g));
+    const nRounds = Math.max(...rr.map(r => r.length));
+    for (let r = 0; r < nRounds; r++) {
+      rr.forEach((rounds, p) => {
+        const host = comp.poolHosts[w][p];
+        const venue = { code: host, city: league.nations[host]?.city || host };
+        (rounds[r] || []).forEach(([away, home]) =>
+          newMatch(comp, {
+            away,
+            home,
+            stage: `Week ${w + 1} · Pool ${LETTERS[p]}`,
+            group: 0,
+            round: round + r + 1,
+            day: comp.start + w * 7 + r,
+            venue,
+          }),
+        );
+      });
+    }
+    round += nRounds;
   }
 }
 
 export function groupStandings(league, comp, gi) {
   const teams = comp.groups[gi].teams;
   const rows = {};
-  teams.forEach(c => (rows[c] = { code: c, gp: 0, w: 0, l: 0, rf: 0, ra: 0 }));
-  const games = comp.matches.filter(m => m.group === gi && !m.ko && m.result);
+  teams.forEach(c => (rows[c] = { code: c, gp: 0, w: 0, l: 0, rf: 0, ra: 0, streak: '' }));
+  const games = comp.matches.filter(m => m.group === gi && !m.ko && m.result).sort((a, b) => a.day - b.day);
   for (const m of games) {
     const A = rows[m.away];
     const H = rows[m.home];
+    if (!A || !H) continue;
     A.gp++;
     H.gp++;
     A.rf += m.result.away;
     A.ra += m.result.home;
     H.rf += m.result.home;
     H.ra += m.result.away;
-    if (m.result.away > m.result.home) {
-      A.w++;
-      H.l++;
-    } else {
-      H.w++;
-      A.l++;
+    const aw = m.result.away > m.result.home;
+    (aw ? A : H).w++;
+    (aw ? H : A).l++;
+    for (const [row, won] of [[A, aw], [H, !aw]]) {
+      const k = won ? 'W' : 'L';
+      row.streak = row.streak[0] === k ? k + (+row.streak.slice(1) + 1) : k + 1;
     }
   }
   const list = Object.values(rows);
@@ -124,13 +174,17 @@ export function groupStandings(league, comp, gi) {
     r.rd = r.rf - r.ra;
   });
   const h2h = (a, b) => {
-    const m = games.find(x => (x.away === a && x.home === b) || (x.away === b && x.home === a));
-    if (!m) return 0;
-    const winner = m.result.away > m.result.home ? m.away : m.home;
-    return winner === a ? -1 : 1;
+    let wa = 0, wb = 0;
+    for (const x of games) {
+      if (!((x.away === a && x.home === b) || (x.away === b && x.home === a))) continue;
+      const winner = x.result.away > x.result.home ? x.away : x.home;
+      winner === a ? wa++ : wb++;
+    }
+    return wb - wa;
   };
   list.sort((a, b) => {
     if (b.w !== a.w) return b.w - a.w;
+    if (a.gp !== b.gp) return b.pct - a.pct;
     const tied = list.filter(x => x.w === a.w);
     if (tied.length === 2) {
       const h = h2h(a.code, b.code);
@@ -138,11 +192,14 @@ export function groupStandings(league, comp, gi) {
     }
     return b.rd - a.rd || a.ra - b.ra || league.nations[b.code].points - league.nations[a.code].points;
   });
-  list.forEach((r, i) => (r.pos = i + 1));
+  list.forEach((r, i) => {
+    r.pos = i + 1;
+    r.gb = ((list[0].w - r.w) + (r.l - list[0].l)) / 2;
+  });
   return list;
 }
 
-function koLabel(teamsInRound) {
+export function koLabel(teamsInRound) {
   return { 2: 'Final', 4: 'Semifinal', 8: 'Quarterfinal', 16: 'Round of 16' }[teamsInRound] || `Round of ${teamsInRound}`;
 }
 
@@ -151,14 +208,12 @@ function currentMaxRound(comp) {
 }
 
 function buildBracket(league, comp, seeds) {
-  // seeds: [{code, group}] in seed order. Standard bracket: 1v8, 4v5, 2v7, 3v6.
   const n = seeds.length;
   const order = n === 8 ? [[0, 7], [3, 4], [1, 6], [2, 5]] : n === 4 ? [[0, 3], [1, 2]] : n === 16
     ? [[0, 15], [7, 8], [3, 12], [4, 11], [1, 14], [6, 9], [2, 13], [5, 10]] : [[0, 1]];
   const pairs = order.map(([i, j]) => [seeds[i], seeds[j]]);
-  // Avoid same-group rematches in the first knockout round where possible.
   for (let i = 0; i < pairs.length; i++) {
-    if (pairs[i][0].group !== null && pairs[i][0].group === pairs[i][1].group) {
+    if (pairs[i][0].group !== null && pairs[i][0].group === pairs[i][1].group && comp.groups.length > 1) {
       for (let j = 0; j < pairs.length; j++) {
         if (j === i) continue;
         const a = pairs[i][1];
@@ -171,10 +226,16 @@ function buildBracket(league, comp, seeds) {
       }
     }
   }
+  if (comp.koStart == null) {
+    const lastDay = comp.matches.reduce((mx, m) => Math.max(mx, m.day), comp.start);
+    comp.koStart = comp.format.koStartOffset != null ? comp.start + comp.format.koStartOffset : lastDay + 2;
+  }
+  comp.seeds = seeds.map(s => s.code);
   const round = currentMaxRound(comp) + 1;
   const label = koLabel(n);
+  const venue = comp.finalsHost ? { code: comp.finalsHost, city: league.nations[comp.finalsHost]?.city } : null;
   const ids = pairs.map(([hi, lo]) =>
-    newMatch(comp, { away: lo.code, home: hi.code, stage: label, round, ko: true }).id,
+    newMatch(comp, { away: lo.code, home: hi.code, stage: label, round, ko: true, day: comp.koStart, venue }).id,
   );
   comp.koRounds.push(ids);
 }
@@ -193,13 +254,20 @@ function koAdvancers(league, comp) {
     picked.push(...rest.slice(0, k - picked.length));
   }
   picked.sort((a, b) => a.pos - b.pos || b.pct - a.pct || b.rd - a.rd || a.ra - b.ra);
-  return picked.slice(0, k).map(r => ({ code: r.code, group: r.group }));
+  let out = picked.slice(0, k);
+  // Finals host qualifies automatically (Nations League)
+  const fh = comp.finalsHost;
+  if (fh && comp.format.hostInKO && !out.some(r => r.code === fh)) {
+    const row = tables.flat().find(r => r.code === fh);
+    out = [...out.slice(0, k - 1), { ...row, group: 0 }];
+  }
+  return out.map(r => ({ code: r.code, group: r.group }));
 }
 
-function winnerOf(m) {
+export function winnerOf(m) {
   return m.result.away > m.result.home ? m.away : m.home;
 }
-function loserOf(m) {
+export function loserOf(m) {
   return m.result.away > m.result.home ? m.home : m.away;
 }
 
@@ -207,7 +275,6 @@ export function getMatch(comp, id) {
   return comp.matches.find(m => m.id === id);
 }
 
-/** Overall record across the whole competition, for ordering eliminated teams. */
 function overallRecord(comp, code) {
   let w = 0, gp = 0, rd = 0;
   for (const m of comp.matches) {
@@ -230,22 +297,19 @@ function computePlacements(league, comp) {
       const ra = overallRecord(comp, a), rb = overallRecord(comp, b);
       return rb.pct - ra.pct || rb.rd - ra.rd || league.nations[b].points - league.nations[a].points;
     });
-  if (comp.koRounds.length) {
-    // Walk rounds from the last back to the first.
-    for (let r = comp.koRounds.length - 1; r >= 0; r--) {
-      const ms = comp.koRounds[r].map(id => getMatch(comp, id));
-      const final = ms.find(m => m.stage === 'Final');
-      const third = ms.find(m => m.stage === 'Third place');
-      if (final) {
-        add(winnerOf(final));
-        add(loserOf(final));
-        if (third) {
-          add(winnerOf(third));
-          add(loserOf(third));
-        }
-      } else {
-        sortByRecord(ms.map(loserOf).filter(c => !placed.includes(c))).forEach(add);
+  for (let r = comp.koRounds.length - 1; r >= 0; r--) {
+    const ms = comp.koRounds[r].map(id => getMatch(comp, id));
+    const final = ms.find(m => m.stage === 'Final');
+    const third = ms.find(m => m.stage === 'Third place');
+    if (final) {
+      add(winnerOf(final));
+      add(loserOf(final));
+      if (third) {
+        add(winnerOf(third));
+        add(loserOf(third));
       }
+    } else {
+      sortByRecord(ms.map(loserOf).filter(c => !placed.includes(c))).forEach(add);
     }
   }
   if (comp.groups.length) {
@@ -264,14 +328,15 @@ function finishCompetition(league, comp) {
   applyBonus(league, comp);
   comp.status = 'done';
   snapshotRankings(league, `${comp.year} ${comp.short}`);
-  league.log.unshift({ year: comp.year, text: `${league.nations[comp.placements[0]].name} win the ${comp.name}` });
+  const champ = league.nations[comp.placements[0]];
+  const final = comp.matches.find(m => m.stage === 'Final');
+  const score = final ? ` (${Math.max(final.result.away, final.result.home)}–${Math.min(final.result.away, final.result.home)} over ${league.nations[loserOf(final)].name})` : '';
+  league.log.unshift({ year: comp.year, day: final?.day || comp.start, kind: comp.type, comp: comp.id, text: `${champ.name} win the ${comp.name}${score}` });
 }
 
-/** After a result is recorded, advance the stage if needed. */
 function progress(league, comp) {
   if (comp.koRounds.length === 0) {
-    const groupDone = comp.matches.every(m => m.result);
-    if (!groupDone) return;
+    if (!comp.matches.every(m => m.result)) return;
     if (comp.format.koSize >= 2) buildBracket(league, comp, koAdvancers(league, comp));
     else finishCompetition(league, comp);
     return;
@@ -284,21 +349,23 @@ function progress(league, comp) {
     return;
   }
   const round = currentMaxRound(comp) + 1;
+  const day = comp.koStart + comp.koRounds.length;
+  const venue = comp.finalsHost ? { code: comp.finalsHost, city: league.nations[comp.finalsHost]?.city } : null;
   const winners = main.map(winnerOf);
   const ids = [];
-  for (let i = 0; i < winners.length; i += 2) {
-    ids.push(newMatch(comp, { away: winners[i + 1], home: winners[i], stage: koLabel(winners.length), round, ko: true }).id);
-  }
   if (winners.length === 2 && comp.format.thirdPlace) {
     const losers = main.map(loserOf);
-    ids.push(newMatch(comp, { away: losers[1], home: losers[0], stage: 'Third place', round, ko: true }).id);
+    ids.push(newMatch(comp, { away: losers[1], home: losers[0], stage: 'Third place', round, ko: true, day, venue }).id);
+  }
+  for (let i = 0; i < winners.length; i += 2) {
+    ids.push(newMatch(comp, { away: winners[i + 1], home: winners[i], stage: koLabel(winners.length), round, ko: true, day, venue }).id);
   }
   comp.koRounds.push(ids);
 }
 
 export function recordResult(league, comp, match, result) {
   if (match.result) throw new Error('Match already has a result.');
-  if (match.ko && result.away === result.home) throw new Error('Knockout games need a winner.');
+  if (result.away === result.home) throw new Error('Fastpitch games need a winner.');
   match.result = result;
   applyMatchPoints(league, comp, match);
   if (comp.type !== 'friendly') progress(league, comp);
@@ -316,11 +383,4 @@ export function clearResult(league, comp, match) {
   if (isLocked(comp, match)) throw new Error('This result is locked because later games depend on it.');
   revertMatchPoints(league, match);
   match.result = null;
-}
-
-export function nextRound(comp) {
-  const pending = comp.matches.filter(m => !m.result);
-  if (!pending.length) return [];
-  const r = Math.min(...pending.map(m => m.round));
-  return pending.filter(m => m.round === r);
 }

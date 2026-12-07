@@ -26,10 +26,10 @@ There are 81 nations, each with Offense, Pitching, Defense and Potential ratings
 
 | Year | Events |
 |------|--------|
-| Every year | **Nations League** (12 core nations, round robin → semifinals/final). The last-place team is relegated. **Challenger Cup** (the next 8 nations by ranking, knockout); the winner is promoted. |
-| Odd years (2021, 2023…) | **Confederation Championships** (top 16 per confed, groups of 4 → knockout). These qualify teams for the next year's major event. |
+| Every year | **Nations League** (12 core nations), played like the VNL: three pool weeks from late May in host cities around the world (2 pools of 6, 15 games each, one combined table), then a Finals week with the top 8 (the Finals host qualifies automatically). The last-place team is relegated. **Challenger Cup** (the next 8 nations by ranking, knockout in one host city, late June); the winner is promoted. |
+| Odd years (2021, 2023…) | **Confederation Championships** in July (top 16 per confed, groups of 4 → knockout, in a host nation). These qualify teams for the next year's major event. |
 | 2022, 2026, 2030… | **WFF World Cup**: 16 teams (host + PA 5, EU 4, AO 4, AF 1 + 1 ranking wildcard), 4 groups → quarterfinals. |
-| 2024, 2028, 2032… | **Olympics**: 8 teams (host + 2/2/2/1), 2 groups → semifinals. Hosts: France 2024, USA 2028, Australia 2032. Later hosts are drawn with confederation rotation. |
+| 2024, 2028, 2032… | **Olympics**: 8 teams (host + 2/2/2/1), 2 groups → semifinals. Hosts: Paris 2024, Oklahoma City 2028 (the LA28 softball venue), Brisbane 2032. Later hosts are drawn with confederation rotation. |
 
 You can also schedule **friendlies** between any two nations.
 
@@ -49,10 +49,20 @@ We = 1 / (1 + 10^(−(P_team − P_opp) / 600))
 
 You can edit importance values and bonus tables in Settings.
 
+## What's in the app
+
+- **Home:** a stat band (games final, World No. 1, latest champion, next event), Up next with sim buttons, the ranking, the year's calendar with host cities, confederation leaders, latest results and headlines.
+- **Schedule:** week chips and day-by-day scoreboard cards with line scores, venues and the winner's colors. Filter by event, confederation, top-10 nations or managed nations.
+- **Standings:** every group table with W-L, PCT, GB, runs, run differential, streak and the knockout cut line.
+- **Rankings:** the full table with points, movement, the year's record and rating, a top-8 history chart and the formula.
+- **Tournaments:** each event with a champion banner, host venue, qualified nations, final standings with bonus points, the bracket, groups and every game.
+- **Nations:** a sortable table, then each nation's page with a colored header, stat band, rating bars, ranking history, its schedule and results, program history year by year, head-to-head records and commissioner edits.
+- **Confederations, History and Records:** member tables, champions by year, medal table, hosts, the most titles, biggest wins, most runs, win streaks, best seasons, no-hitters and longest games.
+
 ## Simulation & manual entry
 
 - Games are simulated inning by inning: 7 innings, the international tiebreaker (runner on 2nd) from the 8th inning, and the WBSC run-ahead rule (20 after 3, 15 after 4, 7 after 5). Each game produces a line score with R/H/E.
-- Sim a single game, a round, a competition, or the whole year, or type a score into any game (with innings for run-rule or extra-inning games) and press Enter.
+- Sim a day, a week, an event or the whole year. Or click any game and enter its line score inning by inning (or just the final score), with hits and errors if you have them.
 - **Managed nations** (★ on a nation's page): bulk sims stop at their games so you can enter those results yourself.
 - To fix a mistake, click **Edit** on a result. This works as long as no later stage depends on it.
 
@@ -61,5 +71,6 @@ You can edit importance values and bonus tables in Settings.
 The engine (`js/engine/`) is pure JS with no DOM, so it runs in Node. Run the test with:
 
 ```
-npm test   # simulates 12 seasons and checks every tournament completes
+npm test                  # simulates 13 seasons and checks every tournament completes
+python3 tests/ui_test.py  # Playwright: walks every page, enters a line score, sims two seasons
 ```
