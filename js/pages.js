@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady,
-} from './engine/league.js?v=20261207134250';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207134250';
-import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207134250';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207134250';
+} from './engine/league.js?v=20261207135138';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207135138';
+import { groupStandings, canEdit, drawComplete, hasCeremony } from './engine/tournament.js?v=20261207135138';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207135138';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207134250';
+} from './engine/records.js?v=20261207135138';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207134250';
+} from './ui.js?v=20261207135138';
 
 let L, S;
 export function bindViews(league, state) {
@@ -452,11 +452,13 @@ function compDraw(c) {
   if (d.kind === 'pools') {
     const ranked = c.entrants.slice();
     const pools = c.poolHosts[0].length;
+    // Drawn = fixtures exist (a stale pool list from before a redraw doesn't count).
+    const drawnPools = c.matches.length && c.weekPools ? c.weekPools : null;
     return `<section class="card"><h2>Pool weeks</h2>
       <p>A single round robin spread over three weeks. Week 1's two pools are drawn from pots of two by world ranking (one of each pair to each pool); in weeks 2 and 3 the halves of those pools cross over, so every nation meets every other exactly once. Hosts play in the pool they host where the draw allows.</p>
-      ${c.weekPools ? `<div class="pool-weeks">${c.weekPools.map((w, wi) => `<div class="pool-week"><h3>Week ${wi + 1} <span class="muted small">${dayLabel(c.year, c.start + wi * 7, { weekday: false })}</span></h3><div class="pw-pools">${w.map((pool, pi) => `<div class="pw-pool"><div class="pw-host">Pool ${'AB'[pi] || pi + 1} · ${flag(c.poolHosts[wi][pi], 20)} ${esc(N(c.poolHosts[wi][pi]).city)}</div>${pool.map(code => `<div>${team(code, { size: 20 })}</div>`).join('')}</div>`).join('')}</div></div>`).join('')}</div>`
+      ${drawnPools ? `<div class="pool-weeks">${drawnPools.map((w, wi) => `<div class="pool-week"><h3>Week ${wi + 1} <span class="muted small">${dayLabel(c.year, c.start + wi * 7, { weekday: false })}</span></h3><div class="pw-pools">${w.map((pool, pi) => `<div class="pw-pool"><div class="pw-host">Pool ${'AB'[pi] || pi + 1} · ${flag(c.poolHosts[wi][pi], 20)} ${esc(N(c.poolHosts[wi][pi]).city)}</div>${pool.map(code => `<div>${team(code, { size: 20 })}</div>`).join('')}</div>`).join('')}</div></div>`).join('')}</div>`
         : `<div class="pots">${Array.from({ length: Math.ceil(ranked.length / pools) }, (_, i) => `<div class="pot"><h4>Pot ${i + 1}</h4>${ranked.slice(i * pools, i * pools + pools).map(code => `<div>${team(code, { size: 20, rank: true })}</div>`).join('')}</div>`).join('')}</div>`}
-      <div class="row" style="margin-top:12px">${!c.weekPools && isCur ? `<button class="btn primary" data-act="draw-all" data-comp="${c.id}">Draw the pools</button>` : ''}${c.weekPools && edit ? `<button class="btn" data-act="redraw" data-comp="${c.id}">Redraw</button>` : ''}</div></section>`;
+      <div class="row" style="margin-top:12px">${!drawnPools && isCur ? `<button class="btn primary" data-act="draw-all" data-comp="${c.id}">Draw the pools</button>` : ''}${drawnPools && edit ? `<button class="btn" data-act="redraw" data-comp="${c.id}">Redraw</button>` : ''}</div></section>`;
   }
   // Pots into groups
   const done = drawComplete(c);

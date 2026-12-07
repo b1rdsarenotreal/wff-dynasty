@@ -28,6 +28,24 @@ assert.ok(Object.values(counts).every(n => n === 11), 'each NL nation plays the 
 const pairs = new Set(nl.matches.map(m => [m.away, m.home].sort().join('-')));
 assert.equal(pairs.size, 66, 'every pairing exactly once');
 assert.equal(nl.weekPools.length, 3);
+// Redraw before any result, then draw again: a fresh 66-match round robin.
+{
+  const L3 = createLeague(4242);
+  while (nextDay(L3) < 140) simulate(L3, 'day');
+  const n3 = findCompetition(L3, '2021-NL');
+  drawDue(L3);
+  revealDraw(L3, n3);
+  assert.equal(n3.matches.length, 66);
+  const { resetDraw } = await import('../js/engine/tournament.js');
+  resetDraw(n3);
+  makeDraw(L3, n3);
+  assert.equal(n3.weekPools, null, 'redraw clears the old pools');
+  assert.equal(n3.matches.length, 0);
+  revealDraw(L3, n3);
+  assert.equal(n3.matches.length, 66, 'pools drawn again');
+  simulate(L3, 'day');
+  assert.ok(n3.matches.some(m => m.result), 'games play after a redraw');
+}
 nl.weekPools.forEach(w => w.forEach(pool => assert.equal(pool.length, 6)));
 
 // Manual line-score entry, then edit.

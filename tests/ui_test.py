@@ -46,6 +46,14 @@ with sync_playwright() as p:
     shot(pg, "00b-draw-done")
     pg.click(".tabs >> text=Format"); pg.wait_for_selector("#fm-ko")
     shot(pg, "00c-format", False)
+    # Nations League: draw the pools, redraw, and draw again
+    go(pg, "c-2021-NL"); pg.click(".tabs >> text=Draw")
+    pg.click("text=Prepare the draw") if pg.locator("text=Prepare the draw").count() else None
+    pg.click("text=Draw the pools"); pg.wait_for_selector(".pool-weeks")
+    pg.click(".card >> text=Redraw"); pg.wait_for_selector("text=Draw the pools")
+    pg.click("text=Draw the pools"); pg.wait_for_selector(".pool-weeks")
+    pg.click(".tabs >> text=Matches"); pg.wait_for_selector(".mr")
+    assert pg.locator(".mr").count() == 66, "NL fixtures after a redraw"
     # Play the first match day from the masthead clock, then enter a line score
     pg.click(".clock >> text=Day ▸")
     go(pg, "matches"); pg.wait_for_selector(".mr")
