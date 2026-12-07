@@ -1,14 +1,14 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue,
-} from './engine/league.js';
-import { recordResult, clearResult, isLocked } from './engine/tournament.js';
-import { manualResult } from './engine/sim.js';
-import { refreshAllPoints } from './engine/rankings.js';
-import { playedGames, teamView } from './engine/records.js';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js';
-import * as P from './pages.js';
+} from './engine/league.js?v=20261207123029';
+import { recordResult, clearResult, isLocked } from './engine/tournament.js?v=20261207123029';
+import { manualResult } from './engine/sim.js?v=20261207123029';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207123029';
+import { playedGames, teamView } from './engine/records.js?v=20261207123029';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague } from './storage.js?v=20261207123029';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel } from './ui.js?v=20261207123029';
+import * as P from './pages.js?v=20261207123029';
 
 let L = loadLeague() || newLeague();
 const S = { viewYear: L.year, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };

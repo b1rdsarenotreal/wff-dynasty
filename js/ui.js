@@ -1,8 +1,8 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js';
-import { rankingTable } from './engine/rankings.js';
-import { winnerOf } from './engine/tournament.js';
-import { FLAGS } from './flags.js';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207123029';
+import { rankingTable } from './engine/rankings.js?v=20261207123029';
+import { winnerOf } from './engine/tournament.js?v=20261207123029';
+import { FLAGS } from './flags.js?v=20261207123029';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });

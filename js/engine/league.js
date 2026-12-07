@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS } from './data.js';
-import { normal, pick, shuffle } from './rng.js';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js';
-import { makeCompetition, startCompetition, recordResult } from './tournament.js';
-import { simulateGame } from './sim.js';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS } from './data.js?v=20261207123029';
+import { normal, pick, shuffle } from './rng.js?v=20261207123029';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207123029';
+import { makeCompetition, startCompetition, recordResult } from './tournament.js?v=20261207123029';
+import { simulateGame } from './sim.js?v=20261207123029';
 
 export const SAVE_VERSION = 2;
 

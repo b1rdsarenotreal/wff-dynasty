@@ -2,17 +2,17 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo,
-} from './engine/league.js';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js';
-import { groupStandings } from './engine/tournament.js';
+} from './engine/league.js?v=20261207123029';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207123029';
+import { groupStandings } from './engine/tournament.js?v=20261207123029';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js';
+} from './engine/records.js?v=20261207123029';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js';
+} from './ui.js?v=20261207123029';
 
 let L, S;
 export function bindViews(league, state) {
