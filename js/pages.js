@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207194327';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207194327';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207194327';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207194327';
+} from './engine/league.js?v=20261207194842';
+import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207194842';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207194842';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207194842';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207194327';
+} from './engine/records.js?v=20261207194842';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207194327';
+} from './ui.js?v=20261207194842';
 
 let L, S;
 export function bindViews(league, state) {
@@ -686,6 +686,7 @@ export function ranking() {
           <li><b>W<sub>e</sub></b>, the expected result = 1 / (10<sup>−dr/${L.settings.rankingDivisor}</sup> + 1), where dr is the points gap.</li>
           <li><b>W</b> rewards the score: a run-rule or 7+ run win is 1.0, 4–6 runs 0.9, 2–3 runs 0.8, 1 run 0.7 and an extra-inning win 0.65. The loser takes the rest.</li>
           <li><b>I</b>, the match importance, runs from ${L.settings.importance.friendly.group} for friendlies to ${L.settings.importance.olympics.ko} for Olympic knockout games.</li>
+          ${L.settings.confedWeighting !== false ? `<li><b>Confederation strength:</b> a match counts at the average of the two nations' confederation coefficients (${L.confeds.map(c => `${esc(c.short)} ${confedCoef(L, c.id).toFixed(2)}`).join(', ')}), and confederation-event bonuses at their own.</li>` : ''}
           <li>${L.settings.noLossInKnockouts ? 'Knockout losers at final tournaments keep their points.' : 'Knockout losers lose points as in any match.'}</li>
           <li><b>Placement bonuses</b> count in full this year and next, then at ${BONUS_WEIGHTS[2] * 100}% and ${BONUS_WEIGHTS[3] * 100}%.</li>
           <li><b>Starting points:</b> every nation starts from a base of 1,000 plus a head start (or minus a deficit) from its strength when it joined. That edge fades on the same scale, so after four years the ranking rests only on results.</li>
@@ -1003,6 +1004,11 @@ export function office() {
       <td><input data-bonus="${t}" value="${(s.bonus[t] || []).join(', ')}" style="width:100%;min-width:220px"></td></tr>`).join('')}
     </tbody></table></div>
     <label class="check"><input type="checkbox" id="st-noloss" ${s.noLossInKnockouts ? 'checked' : ''}> Knockout losers at final tournaments keep their points</label>
+    <label class="check"><input type="checkbox" id="st-coef" ${s.confedWeighting !== false ? 'checked' : ''}> Weight points by confederation strength</label>
+    <div class="table-wrap" style="margin:4px 0 10px 28px;max-width:760px"><table><thead><tr><th>Confederation</th><th class="num">Top-8 strength</th><th class="num">Automatic</th><th class="num">Fixed value (optional)</th><th class="num">Base</th></tr></thead><tbody>
+    ${L.confeds.map(c => `<tr><td>${confBadge(c.id, { link: false })}</td><td class="num">${L.coef?.avg?.[c.id] != null ? L.coef.avg[c.id].toFixed(1) : '—'}</td><td class="num">${(L.coef?.values?.[c.id] ?? 1).toFixed(2)}</td><td class="num"><input type="number" step="0.05" min="0.3" max="1.5" data-coef="${c.id}" value="${s.confedCoefManual?.[c.id] ?? ''}" placeholder="auto" style="width:5.5em"></td><td class="num">${fmt(1000 - (1 - confedCoef(L, c.id)) * (s.confedBaseSpan ?? 100), 0)}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="small muted">Each season the coefficient compares a confederation's 8 strongest nations with the strongest confederation's (1.00 at the top, never below 0.50). A match counts at the average of the two nations' coefficients, bonuses from a confederation's own events count at its coefficient, and weaker confederations sit on a slightly lower base, so leading a weak confederation isn't worth as much as leading a strong one.</p></div>
     <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
     <label class="check"><input type="checkbox" id="st-dyn" ${s.dynamicRatings !== false ? 'checked' : ''}> Results move ratings during the season (beating stronger nations or scoring big lifts a nation; upsets and heavy defeats drop it, with a little luck either way)</label>
     <label class="field" style="margin-left:28px;max-width:220px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>

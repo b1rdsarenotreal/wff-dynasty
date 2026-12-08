@@ -478,3 +478,23 @@ console.log('OK');
   assert.deepEqual(w, [1, 1, 0.5, 0.25, 0]);
   console.log('starting points fade OK');
 }
+
+// Confederation strength: coefficients, scaled match points and bonuses, lower base.
+{
+  const R = await import('../js/engine/rankings.js');
+  const lg = createLeague(788);
+  const v = lg.coef.values;
+  assert.equal(Math.max(...Object.values(v)), 1);
+  assert.ok(v.AF < v.EU && v.EU <= 1 && v.AF >= 0.5, JSON.stringify(v));
+  assert.ok(Math.abs(lg.nations.USA.points - lg.rankHistory[0].points.USA) < 0.01, 'starting totals unchanged');
+  assert.ok(R.confedOffset(lg, lg.nations.RSA) < 0 && R.confedOffset(lg, lg.nations.USA) === 0);
+  const c = friendlyComp(lg);
+  const m1 = addFriendly(lg, 'BOT', 'RSA'); recordResult(lg, c, m1, manualResult({ away: 8, home: 0, innings: 5 }));
+  const m2 = addFriendly(lg, 'CUB', 'BRA'); recordResult(lg, c, m2, manualResult({ away: 8, home: 0, innings: 5 }));
+  assert.ok(Math.abs(m1.points.away) < Math.abs(m2.points.away), 'a match inside a weaker confederation moves fewer points');
+  lg.settings.confedCoefManual = { AF: 1 };
+  assert.equal(R.confedCoef(lg, 'AF'), 1);
+  lg.settings.confedWeighting = false;
+  assert.equal(R.matchCoef(lg, 'BOT', 'USA'), 1);
+  console.log('confederation weighting OK');
+}

@@ -26,6 +26,43 @@ export function importanceFor(league, comp, match) {
   return match.ko && !match.classif ? imp.ko : imp.group; // classification games count like group games
 }
 
+// ---------- confederation strength ----------
+/**
+ * Confederation coefficients (like FIFA's old confederation weighting): the average
+ * strength of a confederation's 8 best nations, against the strongest confederation's,
+ * set at the start of each season. 1.0 for the strongest, down to a floor of 0.50.
+ * A match counts at the average of the two nations' coefficients, and bonuses from a
+ * confederation's own events at its coefficient.
+ */
+export const COEF_FLOOR = 0.5;
+const ovrOf = r => 0.35 * r.off + 0.45 * r.pit + 0.2 * r.def;
+export function computeCoefficients(league) {
+  const avg = {};
+  for (const cf of league.confeds) {
+    const top = Object.values(league.nations).filter(n => n.confed === cf.id).map(n => ovrOf(n.ratingStart || n.rating)).sort((a, b) => b - a).slice(0, 8);
+    avg[cf.id] = top.length ? top.reduce((a, b) => a + b, 0) / top.length : 0;
+  }
+  const best = Math.max(...Object.values(avg), 1);
+  const values = {};
+  for (const [id, a] of Object.entries(avg)) values[id] = Math.round(Math.max(COEF_FLOOR, Math.min(1, (a / best) ** 2)) * 100) / 100;
+  league.coef = { year: league.year, values, avg };
+  return values;
+}
+
+/** A confederation's coefficient this season (a manual value from the Office wins). */
+export function confedCoef(league, cfId) {
+  if (league.settings.confedWeighting === false) return 1;
+  const manual = league.settings.confedCoefManual?.[cfId];
+  if (manual != null && manual !== '') return Math.max(0.3, Math.min(1.5, +manual));
+  if (!league.coef || league.coef.year !== league.year || league.coef.values[cfId] == null) computeCoefficients(league);
+  return league.coef.values[cfId] ?? 1;
+}
+
+/** The weight a match counts at: the average of the two nations' confederations. */
+export function matchCoef(league, a, b) {
+  return round2((confedCoef(league, league.nations[a].confed) + confedCoef(league, league.nations[b].confed)) / 2);
+}
+
 const FINAL_TOURNAMENTS = new Set(['worldcup', 'olympics', 'confed', 'nationsleague']);
 
 /** Apply ranking change for a played match; stores the change on the match. */
@@ -41,7 +78,8 @@ export function applyMatchPoints(league, comp, match) {
     : resultValue(r.home, r.away, r.innings, r.runRule);
   const Wa = awayWon ? val : 1 - val;
   const We = expected(A.points, H.points, div);
-  let dA = I * (Wa - We);
+  const C = matchCoef(league, match.away, match.home);
+  let dA = I * C * (Wa - We);
   let dH = -dA;
   if (match.ko && !match.classif && league.settings.noLossInKnockouts && FINAL_TOURNAMENTS.has(comp.type)) {
     if (!awayWon && dA < 0) dA = 0;
@@ -94,8 +132,24 @@ export function seedNation(n, year, start = n.elo) {
   n.elo = round2(n.elo - n.seed.pts);
 }
 
+/** Weaker confederations sit on a lower base: (1 − coefficient) × the base span below 1,000.
+ *  Without it, every confederation's average would drift to 1,000 as starting points fade,
+ *  since most games are played inside a confederation. */
+export function confedOffset(league, n) {
+  if (league.settings.confedWeighting === false) return 0;
+  return round2(-(1 - confedCoef(league, n.confed)) * (league.settings.confedBaseSpan ?? 100));
+}
+
+/** Fit a new nation's starting edge so its first total equals its starting points. */
+export function fitSeed(league, n) {
+  if (n.seed && !n.seed.fit) {
+    n.seed.pts = round2(n.seed.pts - confedOffset(league, n));
+    n.seed.fit = true;
+  }
+}
+
 export function refreshPoints(league, n) {
-  n.points = round2(n.elo + activeSeed(league, n) + activeBonus(league, n));
+  n.points = round2(n.elo + confedOffset(league, n) + activeSeed(league, n) + activeBonus(league, n));
 }
 
 export function refreshAllPoints(league) {
@@ -109,7 +163,8 @@ export function applyBonus(league, comp) {
   const table = league.settings.bonus[comp.type] || [];
   comp.bonus = {};
   comp.placements.forEach((code, i) => {
-    const b = table[i] || 0;
+    // Bonuses from a confederation's own events count at its coefficient.
+    const b = round2((table[i] || 0) * (comp.confed ? confedCoef(league, comp.confed) : 1));
     if (b) {
       const n = league.nations[code];
       n.bonuses.push({ year: comp.year, comp: comp.id, pts: b });

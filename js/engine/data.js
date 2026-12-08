@@ -249,6 +249,9 @@ export const DEFAULT_SETTINGS = {
   lcqOlympic: { PA: 2, EU: 2, AO: 2, AF: 2 },
   // Ranking formula (Elo-style, like FIFA SUM / FIVB)
   rankingDivisor: 600,
+  confedWeighting: true, // scale match and bonus points by confederation strength
+  confedCoefManual: {}, // per confederation: a fixed coefficient instead of the automatic one
+  confedBaseSpan: 100, // a weaker confederation's base sits (1 − coefficient) × this below 1,000
   noLossInKnockouts: true, // FIFA rule: KO losers in final tournaments don't lose points
   importance: {
     friendly: { group: 5, ko: 5 },

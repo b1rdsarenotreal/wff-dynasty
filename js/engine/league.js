@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207194327';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207194327';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE } from './rankings.js?v=20261207194327';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207194327';
-import { simulateGame } from './sim.js?v=20261207194327';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207194842';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207194842';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints } from './rankings.js?v=20261207194842';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207194842';
+import { simulateGame } from './sim.js?v=20261207194842';
 
 export const SAVE_VERSION = 2;
 
@@ -72,6 +72,8 @@ export function createLeague(seed = Date.now() % 2147483647) {
   for (const [code, name, , confed, ovr] of NATIONS) {
     league.nations[code] = makeNation(league, { code, name, confed, ovr, style: NATION_STYLE[code] });
   }
+  computeCoefficients(league);
+  for (const n of Object.values(league.nations)) { fitSeed(league, n); refreshPoints(league, n); }
   snapshotRankings(league, '2021 start');
   league.nationsLeagueCore = rankingTable(league).slice(0, league.settings.nationsLeagueSize).map(n => n.code);
   generateYear(league);
@@ -212,6 +214,8 @@ export function generateYear(league) {
   const comps = [];
   const table = rankingTable(league).map(n => n.code);
   for (const n of Object.values(league.nations)) n.ratingStart = { ...n.rating };
+  computeCoefficients(league);
+  refreshAllPoints(league);
 
   // Nations League: three pool weeks hosted around the world, then a Finals week.
   const core = league.nationsLeagueCore.filter(c => league.nations[c]);
@@ -652,6 +656,12 @@ export function migrateLeague(league) {
     }
     refreshAllPoints(league);
   }
+  // Confederation weighting: fit starting edges to each confederation's base.
+  if (!league.seedsFit) {
+    league.seedsFit = true;
+    for (const n of Object.values(league.nations)) fitSeed(league, n);
+    refreshAllPoints(league);
+  }
   return league;
 }
 export function isManagedMatch(league, m) {
@@ -1053,6 +1063,7 @@ export function addNation(league, { code, name, confed, overall: ovr, colors, ci
   ovr = clamp(+ovr || 40, 10, 99);
   const style = ['h', colors?.[0] || '#555b66', colors?.[1] || '#ffffff', colors?.[2] || null, city || name];
   league.nations[code] = makeNation(league, { code, name, confed, ovr, style });
+  fitSeed(league, league.nations[code]);
   league.nations[code].rating = { off: ovr, pit: ovr, def: ovr };
   league.nations[code].ratingStart = { off: ovr, pit: ovr, def: ovr };
   if (tz) league.nations[code].tz = tz;

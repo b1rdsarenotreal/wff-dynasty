@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups,
-} from './engine/league.js?v=20261207194327';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207194327';
-import { manualResult } from './engine/sim.js?v=20261207194327';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207194327';
-import { playedGames, teamView } from './engine/records.js?v=20261207194327';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207194327';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207194327';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207194327';
-import * as P from './pages.js?v=20261207194327';
+} from './engine/league.js?v=20261207194842';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207194842';
+import { manualResult } from './engine/sim.js?v=20261207194842';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207194842';
+import { playedGames, teamView } from './engine/records.js?v=20261207194842';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207194842';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207194842';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207194842';
+import * as P from './pages.js?v=20261207194842';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -429,7 +429,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261207194327');
+        S.world = await import('./world.js?v=20261207194842');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -502,6 +502,10 @@ const actions = {
     document.querySelectorAll('[data-imp]').forEach(i => (L.settings.importance[i.dataset.imp][i.dataset.k] = Math.max(0, +i.value || 0)));
     document.querySelectorAll('[data-bonus]').forEach(i => (L.settings.bonus[i.dataset.bonus] = i.value.split(',').map(x => +x.trim()).filter(x => Number.isFinite(x) && x >= 0)));
     L.settings.noLossInKnockouts = document.getElementById('st-noloss').checked;
+    L.settings.confedWeighting = document.getElementById('st-coef').checked;
+    L.settings.confedCoefManual = {};
+    document.querySelectorAll('[data-coef]').forEach(i => { if (i.value !== '') L.settings.confedCoefManual[i.dataset.coef] = Math.max(0.3, Math.min(1.5, +i.value)); });
+    refreshAllPoints(L);
     L.settings.pauseOnManaged = document.getElementById('st-pause').checked;
     L.settings.yearlyDevelopment = document.getElementById('st-dev').checked;
     L.settings.dynamicRatings = document.getElementById('st-dyn').checked;
