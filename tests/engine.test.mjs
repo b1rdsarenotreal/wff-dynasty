@@ -537,3 +537,14 @@ console.log('OK');
   assert.ok(Math.abs(sh / n) < 1 && Math.abs(se / n) < 0.5, `estimates close to sims (hits ${sh / n}, errors ${se / n})`);
   console.log('hits and errors estimated OK', (sh / n).toFixed(2), (se / n).toFixed(2));
 }
+
+// A newly admitted nation joins on 1,000 points, whatever its strength.
+{
+  const lg = createLeague(791);
+  const n = (await import('../js/engine/league.js')).addNation(lg, { code: 'JAM', name: 'Jamaica', confed: 'PA', overall: 80, city: 'Kingston' });
+  assert.equal(n.points, 1000);
+  const m = (await import('../js/engine/league.js')).addNation(lg, { code: 'ALG', name: 'Algeria', confed: 'AF', overall: 20, city: 'Algiers' });
+  assert.equal(m.points, 1000);
+  assert.ok(n.rating.off === 80 && m.rating.off === 20, 'strength still set');
+  console.log('admitted nations join on 1,000 OK');
+}
