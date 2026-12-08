@@ -226,6 +226,8 @@ export const DEFAULT_SETTINGS = {
   confedMaxEntrants: 16,
   confedDirect: 12, // top-ranked members go straight into their championship; the rest qualify
   confedQual: {}, // per confederation: { size, direct, format: 'groups' | 'playoff' }
+  dynamicRatings: true, // results move ratings during the season
+  formSpeed: 1,
   worldCupSize: 16,
   olympicsSize: 8,
   // Qualification slots (host gets an extra automatic slot; leftovers go to best-ranked wildcards)

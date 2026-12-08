@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207183651';
-import { rankingTable } from './engine/rankings.js?v=20261207183651';
-import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207183651';
-import { winProbability } from './engine/sim.js?v=20261207183651';
-import { formatTime } from './engine/time.js?v=20261207183651';
-import { FLAGS } from './flags.js?v=20261207183651';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207191238';
+import { rankingTable } from './engine/rankings.js?v=20261207191238';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207191238';
+import { winProbability } from './engine/sim.js?v=20261207191238';
+import { formatTime } from './engine/time.js?v=20261207191238';
+import { FLAGS } from './flags.js?v=20261207191238';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -79,6 +79,7 @@ export function flagSrc(code) {
   if (!n) return '';
   if (n.flagImg) return n.flagImg;
   if (FLAGS[code]) return FLAGS[code];
+  if (n.flagStd) return n.flagStd;
   const key = code + JSON.stringify(n.flag);
   return (stripeCache[key] ||= 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30">${stripes(n)}</svg>`));
 }

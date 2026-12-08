@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207183651';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207183651';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207183651';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207183651';
+} from './engine/league.js?v=20261207191238';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207191238';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207191238';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207191238';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207183651';
+} from './engine/records.js?v=20261207191238';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207183651';
+} from './ui.js?v=20261207191238';
 
 let L, S;
 export function bindViews(league, state) {
@@ -665,18 +665,44 @@ export function members() {
     <div class="chips"><button class="chip ${!cf ? 'active' : ''}" data-act="nation-confed" data-cf="">All</button>${L.confeds.map(c => `<button class="chip ${cf === c.id ? 'active' : ''}" data-act="nation-confed" data-cf="${c.id}">${esc(c.short)}</button>`).join('')}</div>
     <input type="search" id="member-search" placeholder="Find a nation" value="${esc(S.search || '')}" aria-label="Find a nation">
     <div class="seg"><button class="${view === 'cards' ? 'active' : ''}" data-act="members-view" data-v="cards">Flags</button><button class="${view === 'table' ? 'active' : ''}" data-act="members-view" data-v="table">Table</button></div>
+    <button class="btn primary" data-act="admit-open">+ Add a nation</button>
   </div>
-  <div id="member-body">${body || '<div class="card empty">No nation matches that search.</div>'}</div>
-  <details class="card"><summary><b>Admit a new member association</b></summary><div class="form-grid" style="margin-top:12px">
-    <label class="field">Code<input id="nn-code" maxlength="3" placeholder="JAM"></label>
-    <label class="field">Name<input id="nn-name" placeholder="Jamaica"></label>
-    <label class="field">Home city<input id="nn-city" placeholder="Kingston"></label>
-    <label class="field">Confederation<select id="nn-confed">${L.confeds.map(c => `<option value="${c.id}">${esc(c.short)}</option>`).join('')}</select></label>
-    <label class="field">Strength (10–99)<input id="nn-ovr" type="number" value="40"></label>
-    <label class="field">Flag image<input type="file" id="nn-flag" accept="image/*"></label>
-    <button class="btn primary" data-act="add-nation">Admit</button></div>
-    <p class="small muted">No flag image? The nation gets a striped flag in colors you can change on its Edit tab.</p></details>`;
+  ${S.addOpen ? admitPanel() : ''}
+  <div id="member-body">${body || '<div class="card empty">No nation matches that search.</div>'}</div>`;
 }
+
+function admitPanel() {
+  if (!S.addOpen) return '';
+  const w = S.world;
+  if (!w) return '<section class="card" id="admit"><p class="muted">Loading the list of nations…</p></section>';
+  const free = w.WORLD.filter(r => !L.nations[r[0]]);
+  const pick = free.find(r => r[0] === S.worldPick) || null;
+  const confOf = r => (L.confeds.some(c => c.id === r[3]) ? r[3] : L.confeds[0]?.id);
+  const groups = L.confeds.map(cf => ({ cf, rows: free.filter(r => confOf(r) === cf.id) })).filter(g => g.rows.length);
+  return `<section class="card" id="admit"><div class="card-head"><h2>Admit a member association</h2><button class="btn sm" data-act="admit-close">Close</button></div>
+    <p class="muted">${free.length} Olympic nations aren't members yet. Pick one: its flag, home city and time zone come with it.</p>
+    <div class="admit-row">
+      <div class="admit-flag">${pick ? `<img class="flag" src="${w.WORLD_FLAGS[pick[0]]}" width="96" height="72" alt="">` : '<div class="flag-empty"></div>'}</div>
+      <div class="form-grid" style="flex:1">
+        <label class="field">Nation<select id="ad-pick" data-act-change="admit-pick"><option value="">Choose a nation…</option>${groups.map(g => `<optgroup label="${esc(g.cf.short)}">${g.rows.map(r => `<option value="${r[0]}" ${r[0] === S.worldPick ? 'selected' : ''}>${esc(r[1])} (${r[0]})</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <label class="field">Confederation<select id="ad-confed">${L.confeds.map(c => `<option value="${c.id}" ${pick && confOf(pick) === c.id ? 'selected' : ''}>${esc(c.short)}</option>`).join('')}</select></label>
+        <label class="field">Home city<input id="ad-city" value="${esc(pick ? pick[4] : '')}"></label>
+        <label class="field">Strength (10–99)<input id="ad-ovr" type="number" min="10" max="99" value="${S.addOvr || 30}" style="width:6em"></label>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="admit-world" ${pick ? '' : 'disabled'}>Admit ${pick ? esc(pick[1]) : ''}</button></div>
+    <details style="margin-top:14px"><summary class="muted">Not on the list? Add a custom nation</summary><div class="form-grid" style="margin-top:12px">
+      <label class="field">Code<input id="nn-code" maxlength="3" placeholder="XYZ"></label>
+      <label class="field">Name<input id="nn-name" placeholder="Name"></label>
+      <label class="field">Home city<input id="nn-city" placeholder="City"></label>
+      <label class="field">Confederation<select id="nn-confed">${L.confeds.map(c => `<option value="${c.id}">${esc(c.short)}</option>`).join('')}</select></label>
+      <label class="field">Strength (10–99)<input id="nn-ovr" type="number" value="30"></label>
+      <label class="field">Flag image<input type="file" id="nn-flag" accept="image/*"></label>
+      <button class="btn primary" data-act="add-nation">Admit</button></div>
+      <p class="small muted">No flag image? The nation gets a striped flag in colors you can change on its Edit tab.</p></details>
+  </section>`;
+}
+
 function honourText(t) {
   return [t.olympics && `${t.olympics}× Olympic gold`, t.worldcup && `${t.worldcup}× World Cup`, t.nationsleague && `${t.nationsleague}× Nations League`, t.confed && `${t.confed}× confed`].filter(Boolean).join(' · ');
 }
@@ -924,7 +950,9 @@ export function office() {
     </tbody></table></div>
     <label class="check"><input type="checkbox" id="st-noloss" ${s.noLossInKnockouts ? 'checked' : ''}> Knockout losers at final tournaments keep their points</label>
     <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
-    <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons</label>
+    <label class="check"><input type="checkbox" id="st-dyn" ${s.dynamicRatings !== false ? 'checked' : ''}> Results move ratings during the season (beating stronger nations or scoring big lifts a nation; upsets and heavy defeats drop it, with a little luck either way)</label>
+    <label class="field" style="margin-left:28px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons (their ceiling follows how they played that year)</label>
     <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="8" max="16" step="4" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
   </section>
   <section class="card"><h2>Host selection</h2>

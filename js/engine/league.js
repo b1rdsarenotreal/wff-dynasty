@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207183651';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207183651';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207183651';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207183651';
-import { simulateGame } from './sim.js?v=20261207183651';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207191238';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207191238';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207191238';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207191238';
+import { simulateGame } from './sim.js?v=20261207191238';
 
 export const SAVE_VERSION = 2;
 
@@ -781,13 +781,20 @@ export function advanceYear(league) {
   generateYear(league);
 }
 
+/**
+ * Between seasons: a nation's ceiling follows how it actually played this year
+ * (results already moved its ratings match by match), then ratings drift toward
+ * that ceiling with some year-to-year randomness.
+ */
 export function developNations(league) {
   for (const n of Object.values(league.nations)) {
-    n.potential = clamp(n.potential + normal(league) * 1.2, 20, 98);
+    const season = overall(n) - overallStart(n);
+    n.potential = clamp(n.potential + season * 0.5 + (overall(n) - n.potential) * 0.1 + normal(league) * 1.2, 20, 98);
     for (const k of ['off', 'pit', 'def']) {
-      const drift = normal(league) * 2 + (n.potential - n.rating[k]) * 0.15;
+      const drift = normal(league) * 1.5 + (n.potential - n.rating[k]) * 0.12;
       n.rating[k] = clamp(Math.round(n.rating[k] + drift), 10, 99);
     }
+    n.ratingF = { ...n.rating };
   }
 }
 
@@ -842,7 +849,7 @@ export function removeConfed(league, id) {
   delete league.settings.olympicSlots[id];
 }
 
-export function addNation(league, { code, name, confed, overall: ovr, colors, city }) {
+export function addNation(league, { code, name, confed, overall: ovr, colors, city, tz, flagStd }) {
   code = (code || '').toUpperCase().trim();
   if (!/^[A-Z]{3}$/.test(code)) throw new Error('Use a 3-letter code.');
   if (league.nations[code]) throw new Error('That code is taken.');
@@ -852,6 +859,10 @@ export function addNation(league, { code, name, confed, overall: ovr, colors, ci
   league.nations[code] = makeNation(league, { code, name, confed, ovr, style });
   league.nations[code].rating = { off: ovr, pit: ovr, def: ovr };
   league.nations[code].ratingStart = { off: ovr, pit: ovr, def: ovr };
+  if (tz) league.nations[code].tz = tz;
+  if (flagStd) league.nations[code].flagStd = flagStd;
+  if (!league.confeds.some(c => c.id === confed)) throw new Error('Pick a confederation.');
+  return league.nations[code];
 }
 
 /**

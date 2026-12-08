@@ -155,6 +155,13 @@ with sync_playwright() as p:
     go(pg, "office"); pg.wait_for_selector("[data-cq]")
     shot(pg, "17b-office-quals")
     # Member search and table view
+    # Admit a nation from the preset list
+    go(pg, "members"); pg.click("[data-act=admit-open]"); pg.wait_for_selector("#ad-pick")
+    pg.select_option("#ad-pick", "JAM"); pg.wait_for_selector(".admit-flag img")
+    pg.click("[data-act=admit-world]"); pg.wait_for_selector(".toast >> text=Jamaica admitted")
+    shot(pg, "17c-admit")
+    go(pg, "nation-JAM"); assert "Jamaica" in pg.inner_text("#app")
+    assert pg.locator(".flag").first.get_attribute("src").startswith("data:image/webp"), "real flag for an admitted nation"
     go(pg, "members"); pg.fill("#member-search", "ital"); pg.wait_for_timeout(400)
     assert pg.locator(".member").count() == 1, "search filters members"
     pg.click(".seg >> text=Table")

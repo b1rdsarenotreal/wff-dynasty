@@ -358,3 +358,21 @@ console.log('OK');
   assert.ok(Math.max(...firsts.values()) < days.length - 2, `first-slot counts ${[...firsts.values()]}`);
   console.log('mixed match times OK');
 }
+
+// Ratings move with results, and a cleared result undoes the change exactly.
+{
+  const lg = createLeague(783);
+  const before = JSON.stringify(Object.fromEntries(Object.values(lg.nations).map(n => [n.code, n.rating])));
+  for (let g = 0; g < 60; g++) simulate(lg, 'day');
+  const after = Object.values(lg.nations).filter(n => JSON.stringify(n.rating) !== JSON.stringify(JSON.parse(before)[n.code]));
+  assert.ok(after.length > 10, 'ratings changed during the season');
+  const fr = addFriendly(lg, 'USA', 'JPN');
+  const u = { ...lg.nations.USA.ratingF }, j = { ...lg.nations.JPN.ratingF };
+  const c = friendlyComp(lg);
+  recordResult(lg, c, fr, manualResult({ away: 9, home: 0, innings: 7 }));
+  clearResult(lg, c, fr);
+  for (const k of ['off', 'pit', 'def']) {
+    assert.ok(Math.abs(lg.nations.USA.ratingF[k] - u[k]) < 1e-6 && Math.abs(lg.nations.JPN.ratingF[k] - j[k]) < 1e-6, 'undo restores ratings');
+  }
+  console.log('dynamic ratings OK');
+}

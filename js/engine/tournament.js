@@ -1,7 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207183651';
-import { shuffle } from './rng.js?v=20261207183651';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207191238';
+import { applyForm, revertForm } from './form.js?v=20261207191238';
+import { shuffle } from './rng.js?v=20261207191238';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -733,6 +734,7 @@ function computePlacements(league, comp) {
 
 function finishCompetition(league, comp) {
   comp.placements = computePlacements(league, comp);
+  for (const m of comp.matches) delete m.form; // results are final now; no need to keep the undo data
   if (comp.places) comp.qualified = comp.placements.slice(0, comp.places);
   applyBonus(league, comp);
   comp.status = 'done';
@@ -876,6 +878,7 @@ export function recordResult(league, comp, match, result) {
   if (result.away === result.home) throw new Error('Fastpitch games need a winner.');
   match.result = result;
   applyMatchPoints(league, comp, match);
+  applyForm(league, comp, match);
   if (comp.type !== 'friendly') progress(league, comp);
 }
 
@@ -896,5 +899,6 @@ export function isLocked(comp, match) {
 export function clearResult(league, comp, match) {
   if (isLocked(comp, match)) throw new Error('This result is locked because later games depend on it.');
   revertMatchPoints(league, match);
+  revertForm(league, match);
   match.result = null;
 }

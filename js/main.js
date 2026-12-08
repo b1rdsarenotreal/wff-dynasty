@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow,
-} from './engine/league.js?v=20261207183651';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207183651';
-import { manualResult } from './engine/sim.js?v=20261207183651';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207183651';
-import { playedGames, teamView } from './engine/records.js?v=20261207183651';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207183651';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207183651';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207183651';
-import * as P from './pages.js?v=20261207183651';
+} from './engine/league.js?v=20261207191238';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207191238';
+import { manualResult } from './engine/sim.js?v=20261207191238';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207191238';
+import { playedGames, teamView } from './engine/records.js?v=20261207191238';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207191238';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207191238';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207191238';
+import * as P from './pages.js?v=20261207191238';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -410,6 +410,7 @@ const actions = {
     n.city = val('ed-city').trim() || n.city;
     n.confed = val('ed-confed');
     n.rating = { off: num('ed-off', 10, 99), pit: num('ed-pit', 10, 99), def: num('ed-def', 10, 99) };
+    n.ratingF = { ...n.rating };
     n.potential = num('ed-pot', 10, 99);
     const elo = +val('ed-elo');
     if (Number.isFinite(elo)) n.elo = elo;
@@ -422,6 +423,39 @@ const actions = {
   'reset-flag'(el) {
     delete N(el.dataset.code).flagImg;
     commit();
+  },
+  async 'admit-open'() {
+    S.addOpen = true;
+    render();
+    if (!S.world) {
+      try {
+        S.world = await import('./world.js?v=20261207191238');
+      } catch {
+        toast('Could not load the list of nations.', 'error');
+      }
+      render();
+    }
+    document.getElementById('admit')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  },
+  'admit-close'() {
+    S.addOpen = false;
+    render();
+  },
+  'admit-world'() {
+    const row = S.world?.WORLD.find(r => r[0] === S.worldPick);
+    if (!row) return toast('Pick a nation first.', 'error');
+    try {
+      const [code, name, , , , tz, colors] = row;
+      const ovr = Math.max(10, Math.min(99, +val('ad-ovr') || 30));
+      S.addOvr = ovr;
+      const n = addNation(L, { code, name, confed: val('ad-confed'), city: val('ad-city')?.trim() || row[4], overall: ovr, tz, flagStd: S.world.WORLD_FLAGS[code], colors });
+      n.flag = { orient: 'h', colors: colors.slice(0, 3) };
+      S.worldPick = null;
+      toast(`${name} admitted to the ${L.confeds.find(c => c.id === n.confed)?.short}. ${S.world.WORLD.filter(r => !L.nations[r[0]]).length} nations left to admit.`);
+      commit();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
   },
   async 'add-nation'() {
     try {
@@ -470,6 +504,8 @@ const actions = {
     L.settings.noLossInKnockouts = document.getElementById('st-noloss').checked;
     L.settings.pauseOnManaged = document.getElementById('st-pause').checked;
     L.settings.yearlyDevelopment = document.getElementById('st-dev').checked;
+    L.settings.dynamicRatings = document.getElementById('st-dyn').checked;
+    L.settings.formSpeed = +document.getElementById('st-formspeed').value || 1;
     let nl = Math.max(8, Math.min(16, +val('st-nl') || 12));
     nl = Math.round(nl / 4) * 4; // pool weeks need a multiple of four
     L.settings.nationsLeagueSize = nl;
@@ -577,6 +613,12 @@ const actions = {
 };
 
 const changeActions = {
+  'admit-pick'(el) {
+    S.worldPick = el.value || null;
+    const ovr = document.getElementById('ad-ovr')?.value;
+    if (ovr) S.addOvr = +ovr;
+    render();
+  },
   // Bracket builder: picking a place used in another slot swaps the two (no save until "Save bracket").
   'bb-pick'(el) {
     const other = [...document.querySelectorAll('[data-bb]')].find(x => x !== el && x.value === el.value);
