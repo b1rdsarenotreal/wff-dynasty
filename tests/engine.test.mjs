@@ -557,3 +557,22 @@ console.log('OK');
   assert.ok(n.points > floor, 'climbed by winning');
   console.log('new members unranked until 5 games OK');
 }
+
+// Nations admitted before the season starts join its Confederation Cup and championship qualifying.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(792);
+  for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  advanceYear(lg); // 2022: cups and championship qualifiers ahead
+  Lg.addNation(lg, { code: 'JAM', name: 'Jamaica', confed: 'PA', overall: 50, city: 'Kingston' });
+  const joined = Lg.welcomeNation(lg, 'JAM');
+  assert.equal(joined.length, 2, `joined ${joined}`);
+  const cups = yearCompetitions(lg).filter(c => c.type === 'confedcup' && c.confed === 'PA');
+  assert.ok(cups.at(-1).entrants.includes('JAM'), 'bottom division');
+  assert.ok(findCompetition(lg, '2022-CQ-PA').entrants.includes('JAM'), 'in the qualifiers');
+  // Once the season's events have started, it waits for next season.
+  for (let g = 0; g < 200 && !yearCompetitions(lg).some(c => c.type === 'confedcup' && c.status !== 'scheduled'); g++) simulate(lg, 'day');
+  Lg.addNation(lg, { code: 'BAR', name: 'Barbados', confed: 'PA', overall: 40, city: 'Bridgetown' });
+  assert.ok(!Lg.welcomeNation(lg, 'BAR').some(x => x.includes('Cup')), 'cups already under way');
+  console.log('admitted nations join this season OK');
+}

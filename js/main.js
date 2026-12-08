@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, completeEntry, estimateMissingHE,
-} from './engine/league.js?v=20261207204926';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207204926';
-import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261207204926';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207204926';
-import { playedGames, teamView } from './engine/records.js?v=20261207204926';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207204926';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207204926';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207204926';
-import * as P from './pages.js?v=20261207204926';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, welcomeNation, completeEntry, estimateMissingHE,
+} from './engine/league.js?v=20261207210108';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207210108';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261207210108';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207210108';
+import { playedGames, teamView } from './engine/records.js?v=20261207210108';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207210108';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207210108';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207210108';
+import * as P from './pages.js?v=20261207210108';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -513,7 +513,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261207204926');
+        S.world = await import('./world.js?v=20261207210108');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -535,7 +535,8 @@ const actions = {
       const n = addNation(L, { code, name, confed: val('ad-confed'), city: val('ad-city')?.trim() || row[4], overall: ovr, tz, flagStd: S.world.WORLD_FLAGS[code], colors });
       n.flag = { orient: 'h', colors: colors.slice(0, 3) };
       S.worldPick = null;
-      toast(`${name} admitted to the ${L.confeds.find(c => c.id === n.confed)?.short}. ${S.world.WORLD.filter(r => !L.nations[r[0]]).length} nations left to admit.`);
+      const joined = welcomeNation(L, code);
+      toast(`${name} admitted to the ${L.confeds.find(c => c.id === n.confed)?.short}.${joined.length ? ` Joins the ${joined.join(' and the ')}.` : ' This season\u2019s events have started, so it joins from next season.'}`);
       commit();
     } catch (e) {
       toast(e.message, 'error');
@@ -545,8 +546,10 @@ const actions = {
     try {
       const img = await readFlag(document.getElementById('nn-flag')?.files[0]);
       addNation(L, { code: val('nn-code'), name: val('nn-name')?.trim(), city: val('nn-city')?.trim(), confed: val('nn-confed'), overall: val('nn-ovr') });
-      if (img) N(val('nn-code').toUpperCase().trim()).flagImg = img;
-      toast('Member association admitted.');
+      const code = val('nn-code').toUpperCase().trim();
+      if (img) N(code).flagImg = img;
+      const joined = welcomeNation(L, code);
+      toast(`Member association admitted.${joined.length ? ` Joins the ${joined.join(' and the ')}.` : ' It joins events from next season.'}`);
       commit();
     } catch (e) {
       toast(e.message, 'error');

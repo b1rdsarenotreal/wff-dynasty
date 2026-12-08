@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207204926';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207204926';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207204926';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207204926';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207204926';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207210108';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207210108';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207210108';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207210108';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207210108';
 
 export const SAVE_VERSION = 2;
 
@@ -372,13 +372,14 @@ export function buildConfedQual(league, cf, y, table = rankingTable(league).map(
  * qualifiers) whose field wasn't settled by last year's qualifying.
  * Returns the number of confederations rebuilt.
  */
-export function refreshConfedQuals(league) {
+export function refreshConfedQuals(league, only = null) {
   const y = league.year;
   const table = rankingTable(league).map(n => n.code);
   const untouched = c => !c || (c.status === 'scheduled' && !c.matches.some(m => m.result));
   const remove = c => { if (c) league.competitions.splice(league.competitions.indexOf(c), 1); };
   let n = 0;
   for (const cf of league.confeds) {
+    if (only && !only.includes(cf.id)) continue;
     const qid = `${y}-CQ-${cf.id}`;
     const q = league.competitions.find(c => c.id === qid);
     if (!isConfedYear(y)) {
@@ -698,6 +699,16 @@ export function migrateLeague(league) {
     }
     for (const n of Object.values(league.nations)) if (!founders.has(n.code)) joinAtBase(league, n, games[n.code] || 0);
   }
+  // Admitted nations left out of this season's unstarted Confederation Cups and qualifying.
+  if (!league.welcomedAdmitted) {
+    league.welcomedAdmitted = true;
+    const y = league.year;
+    for (const n of Object.values(league.nations)) {
+      if (!n.admitted || league.nationsLeagueCore.includes(n.code)) continue;
+      const inCup = league.competitions.some(c => c.type === 'confedcup' && c.year === y && c.entrants.includes(n.code));
+      if (!inCup) welcomeNation(league, n.code);
+    }
+  }
   return league;
 }
 export function isManagedMatch(league, m) {
@@ -989,12 +1000,12 @@ function buildCups(league, y, core, only = null) {
 
 /** Apply changed Confederation Cup settings to this season's divisions, for each
  *  confederation whose divisions haven't started. Returns the confederations rebuilt. */
-export function refreshCups(league) {
+export function refreshCups(league, only = null) {
   const y = league.year;
-  const open = league.confeds.map(c => c.id).filter(id => {
+  const open = league.confeds.map(c => c.id).filter(id => (!only || only.includes(id)) && (() => {
     const cups = league.competitions.filter(c => c.type === 'confedcup' && c.year === y && c.confed === id);
     return cups.length && cups.every(c => c.status === 'scheduled' && !c.matches.length);
-  });
+  })());
   if (!open.length) return [];
   for (const c of league.competitions.filter(x => x.type === 'confedcup' && x.year === y && open.includes(x.confed))) league.competitions.splice(league.competitions.indexOf(c), 1);
   league.competitions.push(...buildCups(league, y, league.nationsLeagueCore, open));
@@ -1128,6 +1139,27 @@ export function addNation(league, { code, name, confed, overall: ovr, colors, ci
   if (tz) league.nations[code].tz = tz;
   if (flagStd) league.nations[code].flagStd = flagStd;
   return league.nations[code];
+}
+
+/**
+ * Put a newly admitted nation into this season's events that haven't started: its
+ * confederation's Confederation Cup divisions (bottom division) and its championship
+ * qualifying (or the championship itself, when everyone goes straight in).
+ * Returns the names of the events it joined.
+ */
+export function welcomeNation(league, code) {
+  const n = league.nations[code];
+  const y = league.year;
+  const joined = [];
+  if (refreshCups(league, [n.confed]).length) {
+    const div = league.competitions.find(c => c.type === 'confedcup' && c.year === y && c.entrants.includes(code));
+    if (div) joined.push(div.name);
+  }
+  if (refreshConfedQuals(league, [n.confed])) {
+    const ev = league.competitions.find(c => c.year === y && (c.type === 'confedqual' || c.type === 'confed') && c.confed === n.confed && (c.entrants.includes(code) || c.direct?.includes(code)));
+    if (ev) joined.push(ev.name);
+  }
+  return joined;
 }
 
 /** A newly admitted nation starts on the lowest total among ranked nations, whatever its
