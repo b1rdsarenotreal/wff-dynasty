@@ -1,8 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207210454';
-import { applyForm, revertForm } from './form.js?v=20261207210454';
-import { shuffle } from './rng.js?v=20261207210454';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207211635';
+import { applyForm, revertForm } from './form.js?v=20261207211635';
+import { shuffle } from './rng.js?v=20261207211635';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -204,6 +204,7 @@ export function resetDraw(comp) {
   comp.seeds = null;
   comp.weekPools = null;
   comp.classTracks = null;
+  comp.playoff = null;
   comp.seq = 0;
   comp.status = 'scheduled';
 }
@@ -675,6 +676,12 @@ function overallRecord(comp, code) {
 function computePlacements(league, comp) {
   const placed = [];
   const add = c => !placed.includes(c) && placed.push(c);
+  if (comp.playoff) {
+    // Direct qualifiers, then series winners (by seed), then series losers, then the rest.
+    comp.playoff.direct.forEach(add);
+    comp.playoff.ties.forEach(t => add(t.winner));
+    comp.playoff.ties.forEach(t => add(t.winner === t.hi ? t.lo : t.hi));
+  }
   const sortByRecord = list =>
     list.slice().sort((a, b) => {
       const ra = overallRecord(comp, a), rb = overallRecord(comp, b);
@@ -757,8 +764,10 @@ function finishCompetition(league, comp) {
 }
 
 function progress(league, comp) {
+  if (comp.playoff) return advancePlayoff(league, comp);
   if (comp.koRounds.length === 0) {
     if (!comp.matches.every(m => m.result)) return;
+    if (comp.format.playoffs && comp.places) return startPlayoff(league, comp);
     if (comp.format.koSize >= 2) {
       const adv = koAdvancers(league, comp);
       buildBracket(league, comp, adv);
@@ -769,6 +778,88 @@ function progress(league, comp) {
   advanceMain(league, comp);
   for (const key of Object.keys(comp.classTracks || {})) advanceTrack(league, comp, key);
   if (mainDone(comp) && tracksDone(comp)) finishCompetition(league, comp);
+}
+
+// ---------- qualifying playoffs (best-of-three series) ----------
+/**
+ * Who qualifies straight from the groups and how many play off, for `places` places
+ * from `groups` groups: whole rows of group finishers qualify (winners, then runners-up…);
+ * the places left over go to playoffs between twice as many of the next-best nations.
+ */
+export function playoffPlan(places, groups) {
+  const rows = groups ? Math.floor(places / groups) : 0;
+  const left = places - rows * groups;
+  return { rows, direct: rows * groups, left, size: 2 * left };
+}
+
+/** Group stage done: qualify the direct places, then pair the next-best nations in series. */
+function startPlayoff(league, comp) {
+  const g = comp.groups.length;
+  const plan = playoffPlan(comp.places, g);
+  const tables = comp.groups.map((_, gi) => groupStandings(league, comp, gi));
+  const byRecord = (a, b) => b.pct - a.pct || b.rd - a.rd || a.ra - b.ra || league.nations[b.code].points - league.nations[a.code].points;
+  const direct = [];
+  for (let pos = 1; pos <= plan.rows; pos++) tables.map((t, gi) => t[pos - 1] && { ...t[pos - 1], group: gi }).filter(Boolean).sort(byRecord).forEach(r => direct.push(r.code));
+  const pool = [];
+  for (let pos = plan.rows + 1; pool.length < plan.size; pos++) {
+    const row = tables.map((t, gi) => t[pos - 1] && { ...t[pos - 1], group: gi }).filter(Boolean).sort(byRecord);
+    if (!row.length) break;
+    pool.push(...row);
+  }
+  const seeds = pool.slice(0, plan.size);
+  const n = seeds.length;
+  // 1 v n, 2 v n-1…, keeping nations from the same group apart where possible.
+  const pairs = [];
+  for (let i = 0; i < n / 2; i++) pairs.push([seeds[i], seeds[n - 1 - i]]);
+  for (let i = 0; i < pairs.length; i++) {
+    if (pairs[i][0].group !== pairs[i][1].group) continue;
+    for (let j = 0; j < pairs.length; j++) {
+      if (j === i) continue;
+      const a = pairs[i][1], b = pairs[j][1];
+      if (pairs[i][0].group !== b.group && pairs[j][0].group !== a.group) { pairs[i][1] = b; pairs[j][1] = a; break; }
+    }
+  }
+  const lastDay = comp.matches.reduce((mx, m) => Math.max(mx, m.day), comp.start);
+  const day = lastDay + 2;
+  comp.playoff = { direct, day, ties: [] };
+  comp.seedTags = {};
+  pairs.forEach(([hi, lo], ti) => {
+    const tie = { hi: hi.code, lo: lo.code, games: [], winner: null };
+    comp.seedTags[hi.code] = `${LETTERS[hi.group]}${hi.pos}`;
+    comp.seedTags[lo.code] = `${LETTERS[lo.group]}${lo.pos}`;
+    comp.playoff.ties.push(tie);
+    // Games 1 and 2: a doubleheader at the higher seed's home.
+    for (const k of [1, 2]) addSeriesGame(league, comp, ti, k, day);
+  });
+  if (!comp.playoff.ties.length) finishCompetition(league, comp);
+}
+
+function addSeriesGame(league, comp, ti, k, day) {
+  const tie = comp.playoff.ties[ti];
+  const venue = { code: tie.hi, city: league.nations[tie.hi].city };
+  const m = newMatch(comp, { away: tie.lo, home: tie.hi, stage: `Playoff ${ti + 1} · Game ${k}`, round: 100 + k, day, ko: true, venue });
+  m.series = { tie: ti, game: k };
+  tie.games.push(m.id);
+}
+
+/** Series wins for each side of a tie. */
+export function seriesScore(comp, tie) {
+  const w = { [tie.hi]: 0, [tie.lo]: 0 };
+  for (const id of tie.games) {
+    const m = getMatch(comp, id);
+    if (m.result) w[winnerOf(m)]++;
+  }
+  return w;
+}
+
+function advancePlayoff(league, comp) {
+  comp.playoff.ties.forEach((tie, ti) => {
+    if (tie.winner) return;
+    const w = seriesScore(comp, tie);
+    if (w[tie.hi] >= 2 || w[tie.lo] >= 2) tie.winner = w[tie.hi] >= 2 ? tie.hi : tie.lo;
+    else if (w[tie.hi] === 1 && w[tie.lo] === 1 && tie.games.length === 2) addSeriesGame(league, comp, ti, 3, comp.playoff.day + 1);
+  });
+  if (comp.playoff.ties.every(t => t.winner)) finishCompetition(league, comp);
 }
 
 /** Day a knockout round is played (0 = first round), with any rest days between rounds. */
@@ -887,7 +978,11 @@ export function recordResult(league, comp, match, result) {
 export function isLocked(comp, match) {
   if (comp.type === 'friendly') return false;
   if (comp.status === 'done') return true;
-  if (!match.ko) return comp.koRounds.length > 0;
+  if (match.series) {
+    const tie = comp.playoff.ties[match.series.tie];
+    return tie.games.length > match.series.game || (!!tie.winner && match.series.game < tie.games.length);
+  }
+  if (!match.ko) return comp.koRounds.length > 0 || !!comp.playoff;
   if (match.classif) {
     const t = comp.classTracks[match.classif];
     const idx = t.rounds.findIndex(r => r.includes(match.id));
@@ -899,6 +994,7 @@ export function isLocked(comp, match) {
 }
 
 export function clearResult(league, comp, match) {
+  if (match.series && !isLocked(comp, match)) comp.playoff.ties[match.series.tie].winner = null;
   if (isLocked(comp, match)) throw new Error('This result is locked because later games depend on it.');
   revertMatchPoints(league, match);
   revertForm(league, match);

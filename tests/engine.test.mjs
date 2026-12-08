@@ -600,3 +600,35 @@ console.log('OK');
   assert.ok(findCompetition(lg2, '2021-CF-EU'), 'restored');
   console.log('zero automatic places OK');
 }
+
+// Groups, then playoffs: whole rows qualify, best-of-three series (doubleheader, then game 3) for the rest.
+{
+  const Lg = await import('../js/engine/league.js');
+  const T = await import('../js/engine/tournament.js');
+  assert.deepEqual(T.playoffPlan(4, 3), { rows: 1, direct: 3, left: 1, size: 2 });
+  assert.deepEqual(T.playoffPlan(16, 6), { rows: 2, direct: 12, left: 4, size: 8 });
+  assert.deepEqual(T.playoffPlan(12, 6), { rows: 2, direct: 12, left: 0, size: 0 });
+  const lg = createLeague(795);
+  lg.settings.confedQual = { EU: { size: 16, direct: 9, format: 'playoffs' } };
+  Lg.refreshConfedQuals(lg);
+  const q = findCompetition(lg, '2021-CQ-EU');
+  assert.ok(q.format.playoffs && q.format.groupHosts);
+  const plan = T.playoffPlan(q.places, q.format.groups);
+  for (let g = 0; g < 400 && q.status !== 'done'; g++) simulate(lg, 'day', q.id);
+  assert.equal(q.status, 'done');
+  assert.equal(q.playoff.direct.length, plan.direct);
+  assert.equal(q.playoff.ties.length, plan.left);
+  assert.ok(plan.left >= 1, 'this setup has playoffs');
+  for (const t of q.playoff.ties) {
+    const games = t.games.map(id => q.matches.find(m => m.id === id));
+    assert.ok(games.length === 2 || games.length === 3);
+    assert.equal(games[0].day, games[1].day, 'games 1 and 2 are a doubleheader');
+    if (games[2]) assert.equal(games[2].day, games[0].day + 1, 'game 3 the next day');
+    assert.ok(games.every(m => m.venue.code === t.hi), 'at the higher seed');
+    const w = T.seriesScore(q, t);
+    assert.equal(w[t.winner], 2);
+    assert.ok(q.qualified.includes(t.winner) && !q.qualified.includes(t.winner === t.hi ? t.lo : t.hi));
+  }
+  assert.equal(q.qualified.length, q.places);
+  console.log('qualifying playoffs OK', plan);
+}

@@ -44,6 +44,10 @@ with sync_playwright() as p:
     go(pg, "office"); pg.fill('[data-cq="AF"][data-k="direct"]', "0")
     pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
     go(pg, "c-2021-CF-AF"); assert "Host named once the field is set" in pg.inner_text("#app"), "championship survives 0 automatic places"
+    # Groups, then playoffs (best-of-three series) for Asia-Oceania qualifying
+    go(pg, "office"); pg.fill('[data-cq="AO"][data-k="direct"]', "13"); pg.select_option('[data-cq="AO"][data-k="format"]', "playoffs")
+    pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
+    assert "best-of-three playoffs" in pg.inner_text("#app"), "plan text describes the playoffs"
     go(pg, "office"); pg.fill('[data-slot="lcqWorldCup"][data-cfid="PA"]', "3")
     pg.click("[data-act=save-settings]"); pg.wait_for_selector(".toast >> text=Last-Chance Qualifier was updated")
     assert "9 nations play for" in pg.inner_text("#app"), "LCQ field size shown"
@@ -209,6 +213,9 @@ with sync_playwright() as p:
     pg.wait_for_selector(".feature >> text=2022 WFF Nations League")
     assert "World Cup 2022" in pg.inner_text("#app"), "road to the World Cup shown"
     shot(pg, "23-overview-2022", False)
+    go(pg, "c-2021-CQ-AO"); pg.click(".tabs >> text=Playoffs"); pg.wait_for_selector(".series")
+    assert pg.locator(".series .sg").count() >= 2, "series games listed"
+    shot(pg, "19c-playoffs")
     go(pg, "c-2022-CQ-EU"); pg.click(".tabs >> text=Qualification")
     assert "2021 EFU Championship" in pg.inner_text("#app"), "automatic places from the last championship"
     shot(pg, "19b-cq-direct")

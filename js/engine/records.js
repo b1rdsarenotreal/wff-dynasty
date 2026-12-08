@@ -1,5 +1,5 @@
 // Derived history: season summaries, head-to-head, titles and the record book.
-import { winnerOf } from './tournament.js?v=20261207210454';
+import { winnerOf } from './tournament.js?v=20261207211635';
 
 const PLACE_TEXT = ['Champion', 'Runner-up', 'Third', 'Fourth'];
 
@@ -40,6 +40,7 @@ export function finishText(comp, code) {
     const tag = comp.division === 0 && i < comp.places ? ' · Challenger Cup' : comp.division > 0 && i < comp.places ? ' · Promoted' : comp.down && i >= n - comp.down ? ' · Relegated' : '';
     return `Div. ${div} ${ordinal(i + 1)}${tag}`;
   }
+  if (comp.places && comp.type !== 'confed' && comp.playoff) return comp.qualified?.includes(code) ? (comp.playoff.direct.includes(code) ? 'Qualified' : 'Qualified (playoff)') : comp.playoff.ties.some(t => t.hi === code || t.lo === code) ? 'Lost playoff' : 'Eliminated';
   if (comp.places && comp.type !== 'confed') return comp.qualified?.includes(code) ? 'Qualified' : comp.koRounds.flat().some(id => { const m = comp.matches.find(x => x.id === id); return m.away === code || m.home === code; }) ? 'Knockout' : 'Eliminated';
   if (i < 4 && comp.koRounds.length) return PLACE_TEXT[i];
   if (comp.koRounds.length) {
