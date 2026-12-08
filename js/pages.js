@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207201346';
-import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207201346';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207201346';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207201346';
+} from './engine/league.js?v=20261207203115';
+import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207203115';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207203115';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207203115';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207201346';
+} from './engine/records.js?v=20261207203115';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207201346';
+} from './ui.js?v=20261207203115';
 
 let L, S;
 export function bindViews(league, state) {
@@ -399,12 +399,19 @@ function compOverview(c) {
   ${placings}${entrants}`;
 }
 
+/** One day of an event's games in start order, with times (friendlies keep their order). */
+function dayRows(c, ms) {
+  if (c.type === 'friendly') return ms.map(m => matchRow(c, m)).join('');
+  const sch = scheduleDay(L, c.year, ms.map(match => ({ comp: c, match })));
+  return ms.slice().sort((a, b) => sch.get(a.id).utc - sch.get(b.id).utc).map(m => matchRow(c, m, { time: sch.get(m.id) })).join('');
+}
+
 function compMatches(c) {
   const days = {};
   c.matches.forEach(m => (days[m.day] = days[m.day] || []).push(m));
   const keys = Object.keys(days).map(Number).sort((a, b) => a - b);
   if (!keys.length) return `<section class="card empty">Matches are scheduled once the draw is complete. <a href="#" data-act="comp-tab" data-tab="draw">Go to the draw →</a></section>`;
-  return `<section class="card">${keys.map(d => `<div class="day-group"><div class="day-title">${dateBlock(c.year, d)}<div><b>${dayLabel(c.year, d)}</b><small class="muted">${esc([...new Set(days[d].map(m => m.stage))].join(' · '))}</small></div></div><div class="mc-list">${days[d].map(m => matchRow(c, m)).join('')}</div></div>`).join('')}</section>`;
+  return `<section class="card">${keys.map(d => `<div class="day-group"><div class="day-title">${dateBlock(c.year, d)}<div><b>${dayLabel(c.year, d)}</b><small class="muted">${esc([...new Set(days[d].map(m => m.stage))].join(' · '))}</small></div></div><div class="mc-list">${dayRows(c, days[d])}</div></div>`).join('')}</section>`;
 }
 
 function standingsTable(c, gi, { cut = 0 } = {}) {
