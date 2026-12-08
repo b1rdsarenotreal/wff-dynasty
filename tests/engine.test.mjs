@@ -513,3 +513,27 @@ console.log('OK');
   assert.ok(!q.entrants.some(c => q.direct.includes(c)));
   console.log('championship places from the last finish OK');
 }
+
+// Hits and errors for hand-entered scores.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(790);
+  const c = friendlyComp(lg);
+  const m = addFriendly(lg, 'USA', 'JPN');
+  const r = Lg.completeEntry(lg, m, manualResult({ away: 6, home: 2, innings: 7, hits: { away: 11, home: '' } }));
+  assert.equal(r.hits.away, 11, 'typed hits kept');
+  assert.ok(r.hits.home >= 2 && r.errors.away >= 0 && r.errors.home >= 0 && r.heEstimated);
+  recordResult(lg, c, m, r);
+  // Averages close to simulated games
+  let sh = 0, se = 0, n = 0;
+  const S = await import('../js/engine/sim.js');
+  for (let i = 0; i < 400; i++) {
+    const sim = S.simulateGame(lg, lg.nations.ITA.rating, lg.nations.NED.rating);
+    const est = S.estimateHitsErrors(lg.nations.ITA.rating, lg.nations.NED.rating, { away: sim.away, home: sim.home, innings: sim.innings }, { key: 'k' + i });
+    sh += est.hits.away + est.hits.home - sim.hits.away - sim.hits.home;
+    se += est.errors.away + est.errors.home - sim.errors.away - sim.errors.home;
+    n++;
+  }
+  assert.ok(Math.abs(sh / n) < 1 && Math.abs(se / n) < 0.5, `estimates close to sims (hits ${sh / n}, errors ${se / n})`);
+  console.log('hits and errors estimated OK', (sh / n).toFixed(2), (se / n).toFixed(2));
+}

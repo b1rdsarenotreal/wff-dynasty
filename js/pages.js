@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207200247';
-import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207200247';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207200247';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207200247';
+} from './engine/league.js?v=20261207200709';
+import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207200709';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207200709';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207200709';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207200247';
+} from './engine/records.js?v=20261207200709';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207200247';
+} from './ui.js?v=20261207200709';
 
 let L, S;
 export function bindViews(league, state) {
@@ -1058,6 +1058,7 @@ export function office() {
     </tbody></table></div>
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-windows">Save windows</button></div>
   </section>
+  ${(() => { const miss = L.competitions.reduce((a, c) => a + c.matches.filter(m => m.result && !m.result.simulated && (!m.result.hits || !m.result.errors)).length, 0); return miss ? `<section class="card"><h2>Hand-entered games</h2><p class="muted">${miss} game${miss > 1 ? 's were' : ' was'} entered before hits and errors were estimated automatically, so ${miss > 1 ? 'they have' : 'it has'} none. Fill them in from each score and the two teams' ratings:</p><button class="btn" data-act="estimate-missing-he">Estimate missing hits &amp; errors</button></section>` : ''; })()}
   <section class="card"><h2>Archive</h2><p class="muted">The federation saves automatically in this browser. Keep a copy to back it up or move it to another device.</p>
     <div class="row"><button class="btn" data-act="export">Download save</button><label class="btn">Load save file<input type="file" id="import-file" accept="application/json,.json" hidden></label><button class="btn" data-act="copy-save">Copy save to clipboard</button><button class="btn danger" data-act="new-dynasty">Start a new federation (2021)</button></div>
     <details style="margin-top:12px"><summary class="muted">Paste a save instead</summary><textarea id="paste-save" rows="4" style="width:100%;margin-top:8px" placeholder="Paste save JSON here"></textarea><button class="btn" data-act="paste-save" style="margin-top:6px">Load pasted save</button></details>

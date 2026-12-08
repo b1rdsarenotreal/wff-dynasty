@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207200247';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207200247';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints } from './rankings.js?v=20261207200247';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207200247';
-import { simulateGame } from './sim.js?v=20261207200247';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207200709';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207200709';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints } from './rankings.js?v=20261207200709';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207200709';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207200709';
 
 export const SAVE_VERSION = 2;
 
@@ -736,6 +736,28 @@ export function drawDue(league) {
     changed = true;
   }
   return changed;
+}
+
+/** Hand-entered score: estimate any hits and errors left blank (from the ratings). */
+export function completeEntry(league, match, result) {
+  if (!result.hits || !result.errors) {
+    const est = estimateHitsErrors(league.nations[match.away].rating, league.nations[match.home].rating, result, { neutral: match.neutral, key: match.id });
+    if (!result.hits) result.hits = est.hits;
+    if (!result.errors) result.errors = est.errors;
+    result.heEstimated = true;
+  }
+  delete result.typed;
+  return result;
+}
+
+/** Older hand-entered games saved without hits and errors: estimate them. Returns how many. */
+export function estimateMissingHE(league) {
+  let n = 0;
+  for (const c of league.competitions) for (const m of c.matches) {
+    const r = m.result;
+    if (r && !r.simulated && (!r.hits || !r.errors)) { completeEntry(league, m, r); n++; }
+  }
+  return n;
 }
 
 export function simMatch(league, comp, match) {

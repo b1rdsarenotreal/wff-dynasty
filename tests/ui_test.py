@@ -126,7 +126,13 @@ with sync_playwright() as p:
     for side, runs in (("away", away), ("home", home)):
         for i, r in enumerate(runs):
             assert pg.input_value(f'dialog [data-ls="{side}"][data-i="{i}"]') == str(r), f"{side} {i}"
-    pg.fill("#h-away", "7"); pg.fill("#h-home", "5")
+    assert pg.input_value("#r-away") == "3" and pg.input_value("#r-home") == "2", "runs add up from the innings"
+    assert pg.input_value("#h-home") != "" and pg.input_value("#e-away") != "", "hits and errors fill in from the score"
+    pg.fill("#h-away", "7")
+    # Adding an inning keeps what's been typed
+    pg.click("dialog [data-act=add-inning]")
+    assert pg.input_value('dialog [data-ls="away"][data-i="4"]') == "2" and pg.input_value("#h-away") == "7" and pg.input_value("#r-away") == "3", "extra inning keeps the entries"
+    assert pg.locator('dialog [data-ls="away"]').count() == 8
     shot(pg, "03-entry", False)
     pg.click("dialog button:text-is(\"Save result\")")
     pg.wait_for_selector("dialog[open] table.ls .tot")

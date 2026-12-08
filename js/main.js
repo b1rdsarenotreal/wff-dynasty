@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups,
-} from './engine/league.js?v=20261207200247';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207200247';
-import { manualResult } from './engine/sim.js?v=20261207200247';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207200247';
-import { playedGames, teamView } from './engine/records.js?v=20261207200247';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207200247';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207200247';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207200247';
-import * as P from './pages.js?v=20261207200247';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, completeEntry, estimateMissingHE,
+} from './engine/league.js?v=20261207200709';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207200709';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261207200709';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207200709';
+import { playedGames, teamView } from './engine/records.js?v=20261207200709';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207200709';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207200709';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207200709';
+import * as P from './pages.js?v=20261207200709';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -106,6 +106,47 @@ function scoreTabOrder() {
   order.push('#r-away', '#r-home', '#h-away', '#h-home', '#e-away', '#e-home');
   return order.map(sel => modal.querySelector(sel)).filter(Boolean);
 }
+/** Runs column follows the innings: the sum of each side's line (X counts as 0). */
+function autoRuns() {
+  for (const side of ['away', 'home']) {
+    const cells = [...modal.querySelectorAll(`[data-ls="${side}"]`)].map(i => i.value.trim()).filter(v => v !== '');
+    const box = document.getElementById(`r-${side}`);
+    if (!box) continue;
+    if (cells.length) {
+      box.value = cells.reduce((a, v) => a + (/^\d+$/.test(v) ? +v : 0), 0);
+      box.classList.add('auto');
+    } else if (box.classList.contains('auto')) { box.value = ''; box.classList.remove('auto'); }
+  }
+}
+
+/** Hits and errors fill themselves in from the score (shown in italics) until you type your own. */
+function autoHitsErrors(match, { force = false } = {}) {
+  let r;
+  try { r = readEntry({ ignoreEstimated: true }); } catch {
+    modal.querySelectorAll('.ls input.estimated').forEach(b => { b.value = ''; b.classList.remove('estimated'); });
+    return false;
+  }
+  const est = estimateHitsErrors(N(match.away).rating, N(match.home).rating, r, { neutral: match.neutral, key: match.id });
+  for (const [k, id] of [['hits', 'h'], ['errors', 'e']]) for (const side of ['away', 'home']) {
+    const box = document.getElementById(`${id}-${side}`);
+    if (box && (box.value === '' || box.classList.contains('estimated') || (force && box.value === ''))) {
+      box.value = est[k][side];
+      box.classList.add('estimated');
+    }
+  }
+  return true;
+}
+
+modal.addEventListener('input', e => {
+  const t = e.target;
+  if (!modalMatch || !t.matches?.('.ls input, #r-inn')) return;
+  const { match } = findMatch(L, modalMatch);
+  if (/^[he]-/.test(t.id)) { t.classList.remove('estimated'); return; } // typed by hand: keep it
+  if (/^r-/.test(t.id)) t.classList.remove('auto');
+  if (t.dataset.ls) autoRuns();
+  autoHitsErrors(match);
+});
+
 modal.addEventListener('keydown', e => {
   if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
   const order = scoreTabOrder();
@@ -151,12 +192,12 @@ function openReport(id) {
     body = `
       <div class="rp-score">${side(m.away)}<div class="rp-mid"><div class="rp-big muted">${m.neutral ? 'v' : 'at'}</div><small>${dayLabel(c.year, m.day)}</small></div>${side(m.home)}</div>
       <div class="rp-odds"><small>Chance to win</small>${oddsBar(m, { big: true })}</div>
-      <p class="small muted" style="margin-top:0">Enter the line score inning by inning (X for a bottom half not played), or just the runs. Hits and errors are optional.</p>
+      <p class="small muted" style="margin-top:0">Enter the line score inning by inning (X for a bottom half not played), or just the runs. The runs add up as you go, and hits and errors fill themselves in (in italics) from the score and both teams' ratings; type over any of them to use your own.</p>
       <div class="ls-wrap"><table class="ls"><thead><tr><th></th>${Array.from({ length: q }, (_, i) => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr></thead><tbody>
         <tr><td>${team(m.away, { full: false })}</td>${inputs('away')}<td><input class="wide" id="r-away" inputmode="numeric"></td><td><input id="h-away" inputmode="numeric"></td><td><input id="e-away" inputmode="numeric"></td></tr>
         <tr><td>${team(m.home, { full: false })}</td>${inputs('home')}<td><input class="wide" id="r-home" inputmode="numeric"></td><td><input id="h-home" inputmode="numeric"></td><td><input id="e-home" inputmode="numeric"></td></tr>
       </tbody></table></div>
-      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="add-inning">+ Extra inning</button><label class="field inline">Innings, if no line score <input id="r-inn" type="number" min="1" placeholder="7" style="width:4em"></label></div>`;
+      <div class="row" style="margin-top:8px"><button class="btn sm" data-act="add-inning">+ Extra inning</button><button class="btn sm" data-act="estimate-he" data-id="${m.id}">Estimate H &amp; E</button><label class="field inline">Innings, if no line score <input id="r-inn" type="number" min="1" placeholder="7" style="width:4em"></label></div>`;
   }
   const h2h = prev.length ? `<h3 style="margin-top:16px">Previous meetings</h3><div class="prev-list">${prev.map(g => { const t = teamView(g.match, m.away); return `<a href="#" data-act="box" data-id="${g.match.id}"><span class="muted">${g.comp.year} ${esc(g.comp.short)}</span><span>${esc(m.away)} ${t.f}–${t.a} ${esc(m.home)}</span></a>`; }).join('')}</div>` : '';
   const locked = isLocked(c, m);
@@ -180,8 +221,8 @@ function startFact(c, m) {
   return t ? `<div><small>First pitch</small><b>${formatTime(t.utc, t.tz)} local · ${formatTime(t.utc)} ${esc(viewerZoneName())}</b></div>` : '';
 }
 
-function readEntry() {
-  const g = sel => modal.querySelector(sel)?.value ?? '';
+function readEntry({ ignoreEstimated = false } = {}) {
+  const g = sel => { const el = modal.querySelector(sel); return !el || (ignoreEstimated && el.classList.contains('estimated')) ? '' : el.value; };
   const line = { away: [], home: [] };
   modal.querySelectorAll('[data-ls]').forEach(i => (line[i.dataset.ls][+i.dataset.i] = i.value.trim()));
   const hasLine = [...line.away, ...line.home].some(v => v !== '');
@@ -263,13 +304,29 @@ const actions = {
     modal.close();
   },
   'add-inning'() {
+    // Keep everything typed so far when the table grows.
+    const kept = [...modal.querySelectorAll('.ls input, #r-inn')].map(i => [i.id || `${i.dataset.ls}|${i.dataset.i}`, i.value, i.classList.contains('estimated')]);
     extraInnings++;
     openReport(modalMatch);
+    for (const [k, v, est] of kept) {
+      const box = k.includes('|') ? modal.querySelector(`[data-ls="${k.split('|')[0]}"][data-i="${k.split('|')[1]}"]`) : document.getElementById(k);
+      if (box) { box.value = v; box.classList.toggle('estimated', est); }
+    }
+    modal.querySelector(`[data-ls="away"][data-i="${6 + extraInnings}"]`)?.focus();
+  },
+  'estimate-he'(el) {
+    const { match } = findMatch(L, el.dataset.id);
+    if (!autoHitsErrors(match, { force: true })) toast('Enter the score first.', 'error');
+  },
+  'estimate-missing-he'() {
+    const n = estimateMissingHE(L);
+    toast(n ? `Hits and errors estimated for ${n} game${n > 1 ? 's' : ''}.` : 'No games are missing hits and errors.');
+    commit();
   },
   'save-score'(el) {
     const { comp, match } = findMatch(L, el.dataset.id);
     try {
-      recordResult(L, comp, match, readEntry());
+      recordResult(L, comp, match, completeEntry(L, match, readEntry()));
       toast('Result saved.');
       commit();
     } catch (e) {
@@ -450,7 +507,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261207200247');
+        S.world = await import('./world.js?v=20261207200709');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }

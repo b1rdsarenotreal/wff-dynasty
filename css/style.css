@@ -553,3 +553,5 @@ tbody tr.releg:hover td { background: color-mix(in srgb, var(--bad) 15%, transpa
 /* Confederation Cups */
 .badge.promo { background: color-mix(in srgb, var(--gold) 22%, transparent); color: #7a5a00; }
 tr.promo td.pos { box-shadow: inset 3px 0 0 var(--gold); }
+.ls input.estimated { color: var(--muted); font-style: italic; }
+.ls input.auto { font-weight: 700; }

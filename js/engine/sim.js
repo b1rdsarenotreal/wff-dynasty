@@ -1,7 +1,7 @@
 // Inning-by-inning fastpitch game simulation.
 // 7 innings, international tiebreaker (runner on 2nd) from the 8th,
 // WBSC run-ahead rule: 20 after 3, 15 after 4, 7 after 5+.
-import { rand, randInt, normal, poisson } from './rng.js?v=20261207200247';
+import { rand, randInt, normal, poisson } from './rng.js?v=20261207200709';
 
 export const REGULATION = 7;
 
@@ -136,8 +136,11 @@ export function manualResult({ away, home, innings, line = null, hits = null, er
   if (away == null || home == null) throw new Error('Enter both scores.');
   if (away === home) throw new Error('Fastpitch games cannot end in a tie.');
   const he = (o, k) => (o && num(o[k]) != null ? num(o[k]) : null);
-  const hasH = hits && (he(hits, 'away') != null || he(hits, 'home') != null);
-  const hasE = errors && (he(errors, 'away') != null || he(errors, 'home') != null);
+  const hasH = hits && he(hits, 'away') != null && he(hits, 'home') != null;
+  const hasE = errors && he(errors, 'away') != null && he(errors, 'home') != null;
+  // Boxes typed by hand (the rest can be estimated).
+  const typed = { hits: { away: he(hits, 'away'), home: he(hits, 'home') }, errors: { away: he(errors, 'away'), home: he(errors, 'home') } };
+  for (const k of ['hits', 'errors']) for (const s2 of ['away', 'home']) if (typed[k][s2] == null) delete typed[k][s2];
   return {
     away,
     home,
@@ -145,10 +148,37 @@ export function manualResult({ away, home, innings, line = null, hits = null, er
     runRule: innings < REGULATION,
     extra: innings > REGULATION,
     line,
-    hits: hasH ? { away: he(hits, 'away') ?? 0, home: he(hits, 'home') ?? 0 } : null,
-    errors: hasE ? { away: he(errors, 'away') ?? 0, home: he(errors, 'home') ?? 0 } : null,
+    hits: hasH ? { away: he(hits, 'away'), home: he(hits, 'home') } : null,
+    errors: hasE ? { away: he(errors, 'away'), home: he(errors, 'home') } : null,
+    typed,
     simulated: false,
   };
+}
+
+// ---------- hits and errors for entered scores ----------
+/**
+ * Fill in hits and errors for a hand-entered score from the two teams' ratings,
+ * with the same model the simulator uses (hits = runs + extra base hits that
+ * didn't score; errors from fielding), plus a nudge so teams that allowed more
+ * runs tend to have made more errors. Values typed by hand are kept. Uses a
+ * private random sequence keyed to the game, so the estimate is the same every
+ * time for the same score and never changes the dynasty's own results.
+ */
+export function estimateHitsErrors(awayR, homeR, result, { neutral = true, key = '' } = {}) {
+  let seed = 0;
+  for (const ch of `${key}|${result.away}-${result.home}|${result.innings}`) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+  const rng = { rngState: seed };
+  const A = gameForm(rng, awayR, 0);
+  const H = gameForm(rng, homeR, neutral ? 0 : 1.5);
+  const innings = result.innings || REGULATION;
+  const hitsFor = (runs, bat, field) => runs + poisson(rng, Math.max(1.5, 3.4 + (bat.off - field.pit) / 25) * innings / REGULATION);
+  const errorsFor = (r, allowed) => poisson(rng, Math.max(0.15, 0.55 + (60 - r.def) / 50 + 0.04 * allowed) * Math.min(1.3, innings / REGULATION));
+  const est = {
+    hits: { away: hitsFor(result.away, A, H), home: hitsFor(result.home, H, A) },
+    errors: { away: errorsFor(A, result.home), home: errorsFor(H, result.away) },
+  };
+  const keep = (typed, k) => ({ away: typed?.[k]?.away ?? est[k].away, home: typed?.[k]?.home ?? est[k].home });
+  return { hits: keep(result.typed, 'hits'), errors: keep(result.typed, 'errors') };
 }
 
 // ---------- win probability ----------

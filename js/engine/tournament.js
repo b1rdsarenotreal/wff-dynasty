@@ -1,8 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207200247';
-import { applyForm, revertForm } from './form.js?v=20261207200247';
-import { shuffle } from './rng.js?v=20261207200247';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207200709';
+import { applyForm, revertForm } from './form.js?v=20261207200709';
+import { shuffle } from './rng.js?v=20261207200709';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -251,7 +251,7 @@ function finishDraw(league, comp) {
   comp.status = 'active';
   if (comp.format.pools) return buildPoolWeeks(league, comp);
   const g = comp.format.groups;
-  if (g === 1) comp.groups = [{ name: comp.type.endsWith('qual') || comp.type === 'lcq' ? 'Qualifying group' : 'Group A', teams: comp.entrants.slice() }];
+  if (g === 1) comp.groups = [{ name: comp.type.endsWith('qual') || comp.type === 'lcq' ? 'Qualifying group' : comp.type === 'confedcup' ? 'Round robin' : 'Group A', teams: comp.entrants.slice() }];
   if (g >= 1) {
     const perGroup = comp.groups.map(gr => roundRobin(gr.teams));
     const maxRounds = Math.max(...perGroup.map(r => r.length));
