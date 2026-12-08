@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan,
-} from './engine/league.js?v=20261207144154';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207144154';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS } from './engine/tournament.js?v=20261207144154';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207144154';
+} from './engine/league.js?v=20261207160738';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207160738';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS } from './engine/tournament.js?v=20261207160738';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207160738';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207144154';
+} from './engine/records.js?v=20261207160738';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207144154';
+} from './ui.js?v=20261207160738';
 
 let L, S;
 export function bindViews(league, state) {
@@ -407,12 +407,31 @@ function compQual(c) {
       ${c.status === 'done' ? `<h3>Qualified</h3><div class="flag-grid">${c.qualified.map(code => `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>#${worldRank(code)}</small></a>`).join('')}</div>` : '<p class="muted">Decided when this event ends.</p>'}
       ${c.direct?.length && c.type !== 'challenger' ? `<h3 style="margin-top:16px">Already in by ranking (${c.direct.length})</h3><div class="road-picks">${c.direct.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>` : ''}</section>`;
   }
-  if (c.qualifiesFor) {
+  if (c.type === 'confed') return confedField(c) + (c.qualifiesFor ? majorQual(c) : '');
+  if (c.qualifiesFor) return majorQual(c);
+  return compQualRest(c);
+}
+
+function confedField(c) {
+  const q = L.competitions.find(x => x.type === 'confedqual' && x.qualifiesFor === c.id);
+  const chip = code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`;
+  if (!q) return `<section class="card"><h2>How the field is made</h2><p>No qualifying for this edition: the top ${c.entrants.length} nations in the ${esc(L.confeds.find(x => x.id === c.confed)?.short || '')} by world ranking go straight in.</p></section>`;
+  const direct = q.direct || [];
+  return `<section class="card"><h2>How the field is made</h2><p>${direct.length} nations go straight in by world ranking; ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
+    <div class="road-rows"><div class="road-row"><span class="road-cf"><b>By ranking</b><small>${direct.length}</small></span><span class="road-picks">${direct.map(chip).join('')}</span><span></span></div>
+    <div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} place${q.places === 1 ? '' : 's'}</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(chip).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Qualifier →</a></div></div></section>`;
+}
+
+function majorQual(c) {
+  {
     const host = L.hosts[c.qualifiesFor];
     const slots = (c.qualifiesFor.startsWith('WC') ? L.settings.worldCupSlots : L.settings.olympicSlots)[c.confed] || 0;
     return `<section class="card"><h2>Qualification for the ${c.qualifiesFor.startsWith('WC') ? 'World Cup' : 'Olympics'} ${c.qualifiesFor.slice(2)}</h2><p>The top ${slots} ${esc(L.confeds.find(x => x.id === c.confed)?.short)} nation${slots === 1 ? '' : 's'} qualify${host && N(host)?.confed === c.confed ? `, not counting the host ${esc(N(host).name)}, who is already in` : ''}.</p>
       ${c.status === 'done' ? `<div class="flag-grid">${c.placements.map(code => (qualTag(c, code) ? `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>${qualTag(c, code)}</small></a>` : '')).join('')}</div>` : '<p class="muted">Decided when the championship ends.</p>'}</section>`;
   }
+}
+
+function compQualRest(c) {
   if (c.type === 'challenger') {
     const quals = L.competitions.filter(x => x.type === 'ccqual' && x.year === c.year);
     return `<section class="card"><h2>How the field is made</h2><p>${c.direct?.length || 0} nations go straight in by world ranking; ${quals.length} more come from the spring qualifiers.</p>

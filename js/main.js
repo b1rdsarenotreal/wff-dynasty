@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals,
-} from './engine/league.js?v=20261207144154';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207144154';
-import { manualResult } from './engine/sim.js?v=20261207144154';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207144154';
-import { playedGames, teamView } from './engine/records.js?v=20261207144154';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207144154';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207144154';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207144154';
-import * as P from './pages.js?v=20261207144154';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear,
+} from './engine/league.js?v=20261207160738';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207160738';
+import { manualResult } from './engine/sim.js?v=20261207160738';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207160738';
+import { playedGames, teamView } from './engine/records.js?v=20261207160738';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207160738';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207160738';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207160738';
+import * as P from './pages.js?v=20261207160738';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -480,7 +480,11 @@ const actions = {
       L.settings.confedQual[cf.id] = { size, direct, format: get('format') === 'playoff' ? 'playoff' : 'groups' };
     }
     const n = refreshConfedQuals(L);
-    toast(n ? `Qualifying rules saved; this year's qualifiers were rebuilt.` : 'Qualifying rules saved. They apply to the next qualifiers.');
+    const y = L.year;
+    const sameYear = L.competitions.filter(c => c.type === 'confedqual' && c.year === y && c.qualifiesFor?.startsWith(`${y}-`)).length;
+    toast(!n ? 'Qualifying rules saved. They apply to the next qualifiers (this year’s fields are already set).'
+      : isConfedYear(y) ? `Qualifying rules saved. ${y} championships rebuilt${sameYear ? `, with ${sameYear} qualifying tournament${sameYear > 1 ? 's' : ''} this spring` : ''}.`
+      : `Qualifying rules saved; this year's qualifiers were rebuilt.`);
     commit();
   },
   'save-hosts'() {

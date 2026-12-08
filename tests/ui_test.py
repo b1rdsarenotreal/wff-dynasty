@@ -32,6 +32,14 @@ with sync_playwright() as p:
     pg.goto(URL)
     pg.wait_for_selector(".feature")
     shot(pg, "01-overview", False)
+    # Changing qualifying rules in 2021 rebuilds that year's championship field
+    go(pg, "office"); pg.wait_for_selector("[data-cq]")
+    pg.fill('[data-cq="AF"][data-k="size"]', "8"); pg.fill('[data-cq="AF"][data-k="direct"]', "4")
+    pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
+    go(pg, "c-2021-CQ-AF"); assert "4 places" in pg.inner_text("#app") or "4 nations qualify" in pg.inner_text("#app"), "same-year AF qualifier"
+    go(pg, "c-2021-CF-AF"); pg.click(".tabs >> text=Qualification")
+    assert "How the field is made" in pg.inner_text("#app"), "championship shows its field route"
+    shot(pg, "01b-confed-field")
     # Draw ceremony for the first event (a spring Challenger Cup qualifier)
     go(pg, "c-2021-CCQ-PA"); pg.click(".tabs >> text=Draw")
     pg.wait_for_selector(".pots")

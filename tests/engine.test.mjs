@@ -10,7 +10,7 @@ import { recordBook, nationYears, headToHead, titles } from '../js/engine/record
 const league = createLeague(12345);
 assert.equal(league.year, 2021);
 const types2021 = yearCompetitions(league).map(c => c.type);
-assert.deepEqual([...new Set(types2021)], ['ccqual', 'nationsleague', 'challenger', 'confed', 'lcq']);
+assert.deepEqual([...new Set(types2021)], ['ccqual', 'confedqual', 'nationsleague', 'challenger', 'confed', 'lcq']);
 assert.equal(types2021.filter(t => t === 'ccqual').length, 4, 'one Challenger Cup qualifier per confederation');
 
 // Spring qualifiers come first, then Nations League week 1; every game has a day and venue.
@@ -218,7 +218,7 @@ for (let i = 0; i < 12; i++) {
 }
 // One ranking release per round of side-by-side events
 const labels2021 = league.rankHistory.filter(h => h.label.startsWith('2021')).map(h => h.label);
-assert.deepEqual(labels2021, ['2021 start', '2021 Challenger Cup Qualifiers', '2021 Nations League', '2021 Challenger Cup', '2021 Confederation Championships', '2021 Last-Chance Qualifier', '2021 end']);
+assert.deepEqual(labels2021, ['2021 start', '2021 Challenger Cup Qualifiers', '2021 Confederation Qualifiers', '2021 Nations League', '2021 Challenger Cup', '2021 Confederation Championships', '2021 Last-Chance Qualifier', '2021 end']);
 console.log(champs.join('\n'));
 console.log(`games ${games}, runs/game ${(totalRuns / games).toFixed(2)}, run-rule ${(100 * runRules / games).toFixed(1)}%, extras ${(100 * extras / games).toFixed(1)}%`);
 console.log('Top 8:', rankingTable(league).slice(0, 8).map(n => `${n.code} ${n.points.toFixed(0)}`).join(' | '));
@@ -227,3 +227,33 @@ console.log('no-hitters', rb.noHitterCount, '| longest streak', rb.streaks[0].co
 console.log('USA years', nationYears(league, 'USA').length, '| USA h2h opponents', headToHead(league, 'USA').length, '| title holders', titles(league).length);
 console.log('save size KB', (JSON.stringify(league).length / 1024).toFixed(0));
 console.log('OK');
+
+// Changing qualifying rules in a championship year rebuilds that year's field.
+{
+  const { refreshConfedQuals } = await import('../js/engine/league.js');
+  const lg = createLeague(777);
+  const cf = lg.confeds.find(c => rankingTable(lg, c.id).length >= 10);
+  const mem = rankingTable(lg, cf.id).length;
+  lg.settings.confedQual = { [cf.id]: { size: 8, direct: 4, format: 'groups' } };
+  assert.ok(refreshConfedQuals(lg) >= 1);
+  const q = findCompetition(lg, `2021-CQ-${cf.id}`);
+  const ch = findCompetition(lg, `2021-CF-${cf.id}`);
+  assert.equal(q.direct.length, 4);
+  assert.equal(q.places, 4);
+  assert.equal(q.entrants.length, mem - 4);
+  assert.equal(q.qualifiesFor, ch.id);
+  assert.equal(ch.lazy, 'cf');
+  assert.ok(q.start < ch.start);
+  for (let g = 0; g < 400 && q.status !== 'done'; g++) { const r = simulate(lg, 'day', q.id); if (!r.played && r.stoppedAt == null && nextDay(lg, q.id) == null) break; }
+  assert.equal(q.status, 'done');
+  drawDue(lg); resolveEntrants(lg, ch);
+  assert.equal(ch.entrants.length, 8);
+  for (const c of q.qualified) assert.ok(ch.entrants.includes(c));
+  // Everyone straight in: no qualifier.
+  lg.settings.confedQual = { [cf.id]: { size: 32, direct: 32, format: 'groups' } };
+  const lg2 = createLeague(778); lg2.settings.confedQual = { [cf.id]: { size: 32, direct: 32 } };
+  refreshConfedQuals(lg2);
+  assert.ok(!findCompetition(lg2, `2021-CQ-${cf.id}`));
+  assert.equal(findCompetition(lg2, `2021-CF-${cf.id}`).entrants.length, rankingTable(lg2, cf.id).length);
+  console.log('same-year confed qualifying OK');
+}
