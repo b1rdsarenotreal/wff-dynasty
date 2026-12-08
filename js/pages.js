@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207193816';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207193816';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207193816';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207193816';
+} from './engine/league.js?v=20261207194327';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207194327';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207194327';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207194327';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207193816';
+} from './engine/records.js?v=20261207194327';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207193816';
+} from './ui.js?v=20261207194327';
 
 let L, S;
 export function bindViews(league, state) {
@@ -688,6 +688,7 @@ export function ranking() {
           <li><b>I</b>, the match importance, runs from ${L.settings.importance.friendly.group} for friendlies to ${L.settings.importance.olympics.ko} for Olympic knockout games.</li>
           <li>${L.settings.noLossInKnockouts ? 'Knockout losers at final tournaments keep their points.' : 'Knockout losers lose points as in any match.'}</li>
           <li><b>Placement bonuses</b> count in full this year and next, then at ${BONUS_WEIGHTS[2] * 100}% and ${BONUS_WEIGHTS[3] * 100}%.</li>
+          <li><b>Starting points:</b> every nation starts from a base of 1,000 plus a head start (or minus a deficit) from its strength when it joined. That edge fades on the same scale, so after four years the ranking rests only on results.</li>
         </ul><a class="small" href="#office">Ranking regulations →</a></section>
     </aside>
   </div>`;

@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207193816';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207193816';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207193816';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207193816';
-import { simulateGame } from './sim.js?v=20261207193816';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207194327';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207194327';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE } from './rankings.js?v=20261207194327';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207194327';
+import { simulateGame } from './sim.js?v=20261207194327';
 
 export const SAVE_VERSION = 2;
 
@@ -45,7 +45,8 @@ function makeNation(league, { code, name, confed, ovr, style }) {
     rating,
     ratingStart: { ...rating },
     potential: ovr,
-    elo: initialPoints(ovr),
+    elo: START_BASE, // match points: the base plus everything won and lost since
+    seed: { pts: initialPoints(ovr) - START_BASE, year: league.year ?? DEFAULT_SETTINGS.startYear }, // starting edge, fades over 4 years
     bonuses: [],
     points: initialPoints(ovr),
   };
@@ -639,6 +640,17 @@ export function migrateLeague(league) {
   if (!league.cupsAdopted) {
     league.cupsAdopted = true;
     adoptCups(league);
+  }
+  // Starting points fade over 4 years (older saves kept them for good).
+  if (!league.seedsSplit) {
+    league.seedsSplit = true;
+    for (const n of Object.values(league.nations)) {
+      if (n.seed) continue;
+      const first = league.rankHistory.find(h => h.points?.[n.code] != null);
+      const start = first ? first.points[n.code] : n.elo;
+      seedNation(n, first ? parseInt(first.label, 10) || league.year : league.year, start);
+    }
+    refreshAllPoints(league);
   }
   return league;
 }

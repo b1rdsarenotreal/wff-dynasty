@@ -461,3 +461,20 @@ console.log('OK');
   for (const x of A('AF').qualified) assert.ok(cc.entrants.includes(x));
   console.log('per-confederation cup rules OK');
 }
+
+// Starting points fade over four seasons like bonuses.
+{
+  const { activeSeed } = await import('../js/engine/rankings.js');
+  const lg = createLeague(787);
+  const usa = lg.nations.USA;
+  const edge = usa.seed.pts;
+  assert.ok(edge > 0 && Math.abs(usa.points - (1000 + edge)) < 0.01);
+  const w = [];
+  for (let y = 0; y < 5; y++) {
+    w.push(activeSeed(lg, usa) / edge);
+    for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
+    advanceYear(lg);
+  }
+  assert.deepEqual(w, [1, 1, 0.5, 0.25, 0]);
+  console.log('starting points fade OK');
+}

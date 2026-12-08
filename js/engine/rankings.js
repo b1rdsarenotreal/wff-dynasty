@@ -80,8 +80,22 @@ export function activeBonus(league, n) {
   return round2(total);
 }
 
+/** Every nation starts from a common base; its starting edge (or deficit) from the
+ *  base fades on the same 4-year scale as tournament bonuses. */
+export const START_BASE = 1000;
+export function activeSeed(league, n) {
+  if (!n.seed) return 0;
+  return round2(n.seed.pts * (BONUS_WEIGHTS[league.year - n.seed.year] || 0));
+}
+
+/** Split a nation's starting points into the base (kept) and its starting edge (fades). */
+export function seedNation(n, year, start = n.elo) {
+  n.seed = { pts: round2(start - START_BASE), year };
+  n.elo = round2(n.elo - n.seed.pts);
+}
+
 export function refreshPoints(league, n) {
-  n.points = round2(n.elo + activeBonus(league, n));
+  n.points = round2(n.elo + activeSeed(league, n) + activeBonus(league, n));
 }
 
 export function refreshAllPoints(league) {
