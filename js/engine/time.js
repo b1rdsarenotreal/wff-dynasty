@@ -1,3 +1,4 @@
+import { hashStr } from './rng.js?v=20261207183651';
 // Local start times for every match, using each venue's real time zone
 // (IANA names, so daylight saving is handled by the browser's Intl API).
 
@@ -78,7 +79,10 @@ export function scheduleDay(league, year, games) {
   }
   const out = new Map();
   for (const ms of byVenue.values()) {
-    const ordered = ms.slice().sort((a, b) => (a.neutral === b.neutral ? 0 : a.neutral ? -1 : 1) || a.round - b.round || a.id.localeCompare(b.id, undefined, { numeric: true }));
+    // Host nation in the evening slot; knockout games in bracket order (bronze before gold);
+    // group games shuffled day by day so nobody is always first or last on the field.
+    const mix = m => (m.ko ? 0 : hashStr(`${m.id}|${m.day}|${m.away}${m.home}`));
+    const ordered = ms.slice().sort((a, b) => (a.neutral === b.neutral ? 0 : a.neutral ? -1 : 1) || a.round - b.round || mix(a) - mix(b) || a.id.localeCompare(b.id, undefined, { numeric: true }));
     // Up to four starts a day per field (10:30 AM to 6:00 PM); busier venues use parallel fields.
     const n = ordered.length;
     const fields = Math.ceil(n / 4);

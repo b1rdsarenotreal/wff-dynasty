@@ -534,3 +534,12 @@ tbody tr.releg:hover td { background: color-mix(in srgb, var(--bad) 15%, transpa
 /* Classification brackets */
 .track-title { margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); text-transform: uppercase; letter-spacing: .05em; font-size: 16px; color: var(--muted); }
 .bracket.track .bgame { background: var(--panel-2); }
+
+/* Bracket builder */
+.bb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+.bb-game { display: grid; grid-template-columns: 64px 1fr auto 1fr; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.bb-game b { font-family: 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: .04em; font-size: 13px; color: var(--muted); }
+.bb-game select { min-width: 0; width: 100%; }
+@media (max-width: 640px) { .bb-game { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .bb-grid { grid-template-columns: 1fr; } }
+#bb-gap, #bb-rest { min-width: 230px; }

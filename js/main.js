@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq,
-} from './engine/league.js?v=20261207180809';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207180809';
-import { manualResult } from './engine/sim.js?v=20261207180809';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207180809';
-import { playedGames, teamView } from './engine/records.js?v=20261207180809';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207180809';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207180809';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207180809';
-import * as P from './pages.js?v=20261207180809';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow,
+} from './engine/league.js?v=20261207183651';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207183651';
+import { manualResult } from './engine/sim.js?v=20261207183651';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207183651';
+import { playedGames, teamView } from './engine/records.js?v=20261207183651';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207183651';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207183651';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207183651';
+import * as P from './pages.js?v=20261207183651';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -456,8 +456,12 @@ const actions = {
       if (c && i.value.trim()) c[i.dataset.field] = i.value.trim();
     });
     document.querySelectorAll('[data-slot]').forEach(i => ((L.settings[i.dataset.slot] ||= {})[i.dataset.cfid] = Math.max(0, +i.value || 0)));
+    const wc = +document.getElementById('st-wcsize')?.value, og = +document.getElementById('st-ogsize')?.value;
+    if (wc) L.settings.worldCupSize = Math.max(4, Math.min(48, Math.round(wc)));
+    if (og) L.settings.olympicsSize = Math.max(4, Math.min(48, Math.round(og)));
     const lcq = refreshLcq(L);
-    toast(lcq ? `Saved. The ${L.year} Last-Chance Qualifier was updated.` : 'Saved. Changes apply to the next Last-Chance Qualifier.');
+    const maj = refreshMajors(L);
+    toast(`Saved.${lcq ? ` The ${L.year} Last-Chance Qualifier was updated.` : ''}${maj ? ` The ${L.year} field and format were rebuilt.` : ''}`);
     commit();
   },
   'save-formula'() {
@@ -489,12 +493,53 @@ const actions = {
     commit();
   },
   'save-hosts'() {
-    document.querySelectorAll('[data-host]').forEach(s => (L.hosts[s.dataset.host] = s.value));
     L.hostCities = L.hostCities || {};
+    document.querySelectorAll('[data-host]').forEach(s => {
+      const k = s.dataset.host;
+      if (s.value) {
+        if (L.hosts[k] !== s.value) delete L.hostCities[k]; // a new host brings its own city unless one is typed
+        L.hosts[k] = s.value;
+      } else delete L.hosts[k];
+    });
     document.querySelectorAll('[data-hostcity]').forEach(i => {
       if (i.value.trim()) L.hostCities[i.dataset.hostcity] = i.value.trim();
+      else delete L.hostCities[i.dataset.hostcity];
     });
-    toast('Hosts confirmed.');
+    const maj = refreshMajors(L);
+    refreshLcq(L);
+    toast(maj ? `Hosts confirmed. The ${L.year} field was rebuilt around the host.` : 'Hosts confirmed.');
+    commit();
+  },
+  'bb-mode'(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    try {
+      setBracket(L, c, el.dataset.mode === 'custom' ? defaultBracket(c) : null);
+      toast(el.dataset.mode === 'custom' ? 'Custom bracket: change the pairings, then save.' : 'Back to the standard bracket.');
+      commit();
+    } catch (e) { toast(e.message, 'error'); }
+  },
+  'bb-save'(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    const pairs = c.format.bracket ? c.format.bracket.map(p => p.slice()) : null;
+    if (pairs) document.querySelectorAll('[data-bb]').forEach(s => (pairs[+s.dataset.bb][+s.dataset.side] = s.value));
+    try {
+      setBracket(L, c, pairs, { koGap: document.getElementById('bb-gap')?.value, koRest: document.getElementById('bb-rest')?.value });
+      toast('Bracket saved.');
+      commit();
+    } catch (e) { toast(e.message, 'error'); }
+  },
+  'save-windows'() {
+    const w = { ...(L.settings.windows || {}) };
+    const doy = v => { const d = new Date(v + 'T00:00:00Z'); return Math.round((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5) + 1; };
+    document.querySelectorAll('[data-win]').forEach(i => {
+      if (!i.value) return;
+      const k = i.dataset.win;
+      w[k] = w[k] ? w[k].slice() : eventWindow(L, k);
+      w[k][+i.dataset.end] = doy(i.value);
+    });
+    L.settings.windows = w;
+    const moved = spreadIntoWindows(L);
+    toast(moved ? `Windows saved; ${moved} event${moved > 1 ? 's' : ''} moved to new dates.` : 'Windows saved.');
     commit();
   },
   export() {
@@ -532,6 +577,26 @@ const actions = {
 };
 
 const changeActions = {
+  // Bracket builder: picking a place used in another slot swaps the two (no save until "Save bracket").
+  'bb-pick'(el) {
+    const other = [...document.querySelectorAll('[data-bb]')].find(x => x !== el && x.value === el.value);
+    if (other) {
+      other.value = el.dataset.prev;
+      other.dataset.prev = other.value;
+    }
+    el.dataset.prev = el.value;
+  },
+  'ko-swap'(el) {
+    const c = findCompetition(L, el.dataset.comp);
+    try {
+      swapInBracket(L, c, el.dataset.code, el.value);
+      toast(`${N(el.dataset.code).name} and ${N(el.value).name} swapped places.`);
+      commit();
+    } catch (e) {
+      toast(e.message, 'error');
+      render();
+    }
+  },
   'move-draw'(el) {
     if (el.value === '') return;
     const c = findCompetition(L, el.dataset.comp);

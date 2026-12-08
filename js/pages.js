@@ -1,19 +1,19 @@
 // Page views for the federation. Each returns an HTML string for #app.
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
-  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan,
-} from './engine/league.js?v=20261207180809';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207180809';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS } from './engine/tournament.js?v=20261207180809';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207180809';
+  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
+} from './engine/league.js?v=20261207183651';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207183651';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207183651';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207183651';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207180809';
+} from './engine/records.js?v=20261207183651';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207180809';
+} from './ui.js?v=20261207183651';
 
 let L, S;
 export function bindViews(league, state) {
@@ -299,6 +299,17 @@ function weekStart(c, w) {
   return c.weekStarts?.[w] ?? c.start + poolWeekOffsets(c.entrants.length).offsets[w];
 }
 
+function hostCityName(key, code) {
+  return hostCity(L, key, code);
+}
+
+function windowKind(c) {
+  if (c.type === 'ccqual') return 'ccqual';
+  if (c.type === 'confed') return 'confed';
+  if (c.type === 'confedqual') return c.qualifiesFor === `${c.year}-CF-${c.confed}` ? 'confedqualSameYear' : 'confedqual';
+  return null;
+}
+
 function qualPlanText(plan) {
   if (!plan.places) return `Everyone goes straight in (${plan.direct} nations); no qualifiers.`;
   return `${plan.direct} straight in · ${plan.pool} play qualifiers in ${plan.groups} group${plan.groups === 1 ? '' : 's'}${plan.format === 'playoff' ? ` then a ${plan.koSize}-nation playoff` : ''} for ${plan.places} place${plan.places === 1 ? '' : 's'}`;
@@ -328,7 +339,7 @@ export function comp(id) {
   else if (tab === 'bracket') body = `<section class="card">${c.koRounds.length ? bracket(c) : `<p class="muted">The top ${c.format.koSize} advance to the knockout stage after the ${c.format.pools ? 'preliminary round' : 'group stage'}.</p>`}</section>`;
   else if (tab === 'qual') body = compQual(c);
   else if (tab === 'draw') body = compDraw(c);
-  else if (tab === 'format') body = compFormat(c);
+  else if (tab === 'format') body = compFormat(c) + bracketBuilder(c);
   else body = compOverview(c);
   const isCur = c.year === L.year;
   return `
@@ -535,7 +546,7 @@ function compFormat(c) {
     <p class="muted">Change how this edition runs. Saving clears the draw (and any fixtures), so it is made again with the new format. Locked once the first result is in.</p>
     <div class="form-grid">
       ${f.pools ? '' : `<label class="field">Groups<select id="fm-groups">${Array.from({ length: maxG + 1 }, (_, g) => `<option value="${g}" ${g === f.groups ? 'selected' : ''}>${g === 0 ? 'None (knockout only)' : `${g} group${g > 1 ? 's' : ''}${n ? ` of ~${Math.round(n / g)}` : ''}`}</option>`).join('')}</select></label>`}
-      <label class="field">Knockout<select id="fm-ko">${[0, 2, 4, 8, 16].filter(k => !n || k <= n).map(k => `<option value="${k}" ${k === f.koSize ? 'selected' : ''}>${k ? `${k} nations` : 'None (groups decide it)'}</option>`).join('')}</select></label>
+      <label class="field">Knockout<select id="fm-ko">${[0, 2, 4, 8, 16, 32].filter(k => !n || k <= n).map(k => `<option value="${k}" ${k === f.koSize ? 'selected' : ''}>${k ? `${k} nations` : 'None (groups decide it)'}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" id="fm-third" ${f.thirdPlace ? 'checked' : ''}> Bronze medal game</label>
       ${f.pools ? '' : `<label class="check"><input type="checkbox" id="fm-ghosts" ${f.groupHosts ? 'checked' : ''}> Each group hosted by its top seed</label>`}
       ${f.pools || !f.groups || !f.koSize ? '' : `<label class="check"><input type="checkbox" id="fm-class" ${f.classification ? 'checked' : ''}> Classification games (5th–8th place for quarterfinal losers, consolation bracket for group-stage exits)</label>`}
@@ -543,6 +554,43 @@ function compFormat(c) {
       ${f.pools ? `<label class="field">Finals host<select id="fm-finals">${nationOpts(c.finalsHost, c.entrants)}</select></label>` : `<label class="field">Host nation<select id="fm-host"><option value="">No host (neutral)</option>${nationOpts(c.host, all)}</select></label><label class="field">Host city<input id="fm-city" value="${esc(c.city || '')}"></label>`}
     </div>
     <div class="row" style="margin-top:14px"><button class="btn primary" data-act="save-format" data-comp="${c.id}">Save format</button></div></section>`;
+}
+
+// ---------- bracket builder ----------
+function bracketBuilder(c) {
+  const f = c.format;
+  if (!f.koSize || f.koSize < 2 || c.status === 'done') return '';
+  const k = f.koSize;
+  const firstName = koLabel(k);
+  // Once the knockout is drawn up: swap nations in the first round until it starts.
+  if (c.koRounds.length) {
+    const first = c.koRounds[0].map(id => c.matches.find(m => m.id === id));
+    if (c.koRounds.length > 1 || first.some(m => m.result)) return `<section class="card"><h2>Bracket builder</h2><p class="muted">The knockout is under way, so the bracket is fixed.</p></section>`;
+    const pool = first.flatMap(m => [m.home, m.away]);
+    const sel = code => `<select data-act-change="ko-swap" data-comp="${c.id}" data-code="${code}">${pool.map(x => `<option value="${x}" ${x === code ? 'selected' : ''}>${esc(N(x).name)}${c.seedTags?.[x] ? ` (${esc(c.seedTags[x])})` : ''}</option>`).join('')}</select>`;
+    return `<section class="card"><h2>Bracket builder</h2>
+      <p class="muted">The ${firstName.toLowerCase()}s are set. Pick a different nation for any slot and the two nations swap places. Locked once the first ${firstName.toLowerCase()} result is in.</p>
+      <div class="bb-grid">${first.map((m, i) => `<div class="bb-game"><b>Game ${i + 1}</b>${sel(m.home)}<span class="muted small">v</span>${sel(m.away)}</div>`).join('')}</div>
+      <p class="small muted">Winners of games 1 and 2 meet in the next round, then 3 and 4, and so on.</p></section>`;
+  }
+  const custom = !!f.bracket;
+  const pairs = f.bracket || defaultBracket(c);
+  const sources = bracketSources(c);
+  const opt = sel => sources.map(x => `<option value="${x}" ${x === sel ? 'selected' : ''}>${esc(sourceLabel(x, c))}</option>`).join('');
+  const nl = f.koStartOffset != null;
+  const next = n => (n > 2 ? koLabel(n / 2).toLowerCase() : 'final');
+  return `<section class="card"><h2>Bracket builder</h2>
+    <p class="muted">Set who meets whom in the ${firstName.toLowerCase()}s and how the knockout is scheduled. You can change this until the knockout starts, even during the group stage; it doesn't touch the draw or group fixtures.</p>
+    <div class="seg" style="margin:6px 0 12px"><button class="${custom ? '' : 'active'}" data-act="bb-mode" data-comp="${c.id}" data-mode="standard">Standard</button><button class="${custom ? 'active' : ''}" data-act="bb-mode" data-comp="${c.id}" data-mode="custom">Custom</button></div>
+    ${custom ? `<div class="bb-grid">${pairs.map((p, i) => `<div class="bb-game"><b>Game ${i + 1}</b><select data-bb="${i}" data-side="0" data-prev="${p[0]}" data-act-change="bb-pick">${opt(p[0])}</select><span class="muted small">v</span><select data-bb="${i}" data-side="1" data-prev="${p[1]}" data-act-change="bb-pick">${opt(p[1])}</select></div>`).join('')}</div>
+      <p class="small muted">Picking a place that's already in another game swaps the two. Bracket path: winners of games 1 and 2 meet in the ${next(k)}, then 3 and 4, and so on. “Best 3rd-placed” picks the strongest group-stage records among the nations that finished in that place.</p>`
+    : `<p>Nations are seeded by their group results (group winners first), then paired 1 v ${k}, 2 v ${k - 1} and so on, keeping nations from the same group apart in the first round. Switch to Custom to set the pairings yourself, starting from this template:</p>
+      <div class="bb-grid">${pairs.map((p, i) => `<div class="bb-game"><b>Game ${i + 1}</b><span>${esc(sourceLabel(p[0], c))}</span><span class="muted small">v</span><span>${esc(sourceLabel(p[1], c))}</span></div>`).join('')}</div>`}
+    <div class="form-grid" style="margin-top:12px">
+      ${nl ? '' : `<label class="field">Knockout starts<select id="bb-gap">${[1, 2, 3, 4, 5, 7].map(d => `<option value="${d}" ${(f.koGap || 2) === d ? 'selected' : ''}>${d === 1 ? 'the day after the groups' : `${d} days after the groups`}</option>`).join('')}</select></label>`}
+      <label class="field">Between rounds<select id="bb-rest">${[0, 1, 2].map(d => `<option value="${d}" ${(f.koRest || 0) === d ? 'selected' : ''}>${d === 0 ? 'Play on consecutive days' : `${d} rest day${d > 1 ? 's' : ''}`}</option>`).join('')}</select></label>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="bb-save" data-comp="${c.id}">Save bracket</button>${custom ? `<button class="btn" data-act="bb-mode" data-comp="${c.id}" data-mode="standard">Reset to standard</button>` : ''}</div></section>`;
 }
 
 // ======================= WORLD RANKING =======================
@@ -825,7 +873,10 @@ export function office() {
   const s = L.settings;
   const types = ['olympics', 'worldcup', 'confed', 'nationsleague', 'challenger', 'friendly'];
   const slotTotal = o => Object.values(o).reduce((a, b) => a + (+b || 0), 0);
-  const futureHosts = Object.entries(L.hosts).filter(([k]) => +k.slice(2) >= L.year && !L.competitions.some(c => c.id === `${k.slice(2)}-${k.slice(0, 2)}` && c.status !== 'scheduled')).sort();
+  const majors = majorKeys(L.year, 16);
+  const allNations = Object.values(L.nations).sort((a, b) => a.name.localeCompare(b.name));
+  const dateOf = d => new Date(Date.UTC(L.year, 0, d)).toISOString().slice(5, 10);
+  const WINDOW_NAMES = { ccqual: 'Challenger Cup qualifiers', confedqualSameYear: 'Spring championship qualifiers (first edition / rule changes)', confed: 'Confederation championships', confedqual: 'Qualifiers for next year’s championships' };
   return `
   <div class="page-head"><h1>Federation Office</h1><span class="sub">Congress decisions apply to events not yet drawn</span></div>
   <section class="card"><h2>Confederations &amp; qualification places</h2>
@@ -840,6 +891,8 @@ export function office() {
       <td class="num"><input type="number" min="0" data-slot="lcqOlympic" data-cfid="${c.id}" value="${s.lcqOlympic?.[c.id] ?? 2}" style="width:4em"></td>
       <td><button class="btn sm danger" data-act="remove-confed" data-id="${c.id}">Dissolve</button></td></tr>`).join('')}
     </tbody></table></div>
+    <div class="row" style="margin-top:10px"><label class="field">World Cup size<input type="number" id="st-wcsize" min="4" max="48" value="${s.worldCupSize}" style="width:5em"></label><label class="field">Olympics size<input type="number" id="st-ogsize" min="4" max="48" value="${s.olympicsSize}" style="width:5em"></label></div>
+    <p class="small muted">Bigger or smaller tournaments get groups of about four and a knockout of about half the field (8 → 2 groups + semifinals, 16 → 4 groups + quarterfinals, 24 → 6 groups + round of 16, 32 → 8 groups + round of 16). An edition that hasn't started is rebuilt when you save; its Format tab can still change the shape.</p>
     <p class="small muted">World Cup: ${s.worldCupSize} nations = host + ${slotTotal(s.worldCupSlots)} confederation places + ${Math.max(0, s.worldCupSize - 1 - slotTotal(s.worldCupSlots))} Last-Chance place(s). Olympics: ${s.olympicsSize} = host + ${slotTotal(s.olympicSlots)} + ${Math.max(0, s.olympicsSize - 1 - slotTotal(s.olympicSlots))} Last-Chance.</p>
     <p class="small muted">The leftover places go to the <b>Last-Chance Qualifier</b>, held each autumn after the confederation championships. The <b>LCQ</b> columns set how many nations each confederation sends: its best finishers at the championship that haven't already qualified. ${['WC', 'OG'].map(k => { const pl = lcqPlan(L, k + '2000'); return `${k === 'WC' ? 'World Cup' : 'Olympics'}: ${pl.places ? `${pl.size} nations play for ${pl.places} place${pl.places === 1 ? '' : 's'} (${pl.format.groups === 1 ? 'one group' : `${pl.format.groups} groups then a ${pl.format.koSize}-nation knockout`})` : 'no LCQ (every place is handed out)'}`; }).join('. ')}.${Object.values(lcqPlan(L, 'WC2000').per).reduce((a, b) => a + b, 0) < 4 ? ' Fields under 4 are topped up from the world ranking.' : ''}</p>
     <div class="row"><button class="btn primary" data-act="save-settings">Save</button></div>
@@ -875,7 +928,23 @@ export function office() {
     <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="8" max="16" step="4" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
   </section>
   <section class="card"><h2>Host selection</h2>
-    ${futureHosts.length ? `<table><tbody>${futureHosts.map(([k, c]) => `<tr><td class="b">${k.startsWith('WC') ? 'World Cup' : 'Olympics'} ${k.slice(2)}</td><td><select data-host="${k}">${Object.values(L.nations).sort((a, b) => a.name.localeCompare(b.name)).map(n => `<option value="${n.code}" ${n.code === c ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></td><td><input data-hostcity="${k}" value="${esc(L.hostCities?.[k] || N(c)?.city || '')}" placeholder="Host city"></td></tr>`).join('')}</tbody></table><div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-hosts">Confirm hosts</button></div>` : '<p class="muted">Hosts are awarded a year ahead; none are open right now.</p>'}
+    <p class="small muted">Pick the host nation and city for any upcoming World Cup or Olympics. Left on “Award automatically”, a host is chosen a year ahead (not from the last host's confederation). Hosts qualify automatically. A tournament that has started can't change host.</p>
+    <div class="table-wrap"><table><thead><tr><th>Edition</th><th>Host nation</th><th>Host city</th><th></th></tr></thead><tbody>
+    ${majors.map(k => { const open = majorOpen(L, k); const h = L.hosts[k]; return `<tr><td class="b">${k.startsWith('WC') ? 'World Cup' : 'Olympics'} ${k.slice(2)}</td>
+      <td>${open ? `<select data-host="${k}"><option value="">Award automatically</option>${allNations.map(n => `<option value="${n.code}" ${n.code === h ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>` : team(h)}</td>
+      <td>${open ? `<input data-hostcity="${k}" value="${esc(L.hostCities?.[k] || '')}" placeholder="${esc(h ? N(h)?.city || '' : 'Capital or main city')}">` : esc(hostCityName(k, h))}</td>
+      <td class="small muted">${majorComp(L, k) ? (open ? 'On the calendar' : 'Under way') : ''}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-hosts">Confirm hosts</button></div>
+  </section>
+  <section class="card"><h2>Confederation windows</h2>
+    <p class="small muted">Each confederation schedules its own event inside the window, on dates that change from year to year. Changes move this year's unplayed events and apply to every later year. The ranking still updates once, after the last event in a window.</p>
+    <div class="table-wrap"><table><thead><tr><th>Event</th><th>Opens</th><th>Closes</th><th>This year</th></tr></thead><tbody>
+    ${Object.keys(WINDOW_NAMES).map(k => { const [a, b] = eventWindow(L, k); const evs = yearCompetitions(L).filter(c => windowKind(c) === k); return `<tr><td class="b">${WINDOW_NAMES[k]}</td>
+      <td><input type="date" data-win="${k}" data-end="0" value="${L.year}-${dateOf(a)}"></td><td><input type="date" data-win="${k}" data-end="1" value="${L.year}-${dateOf(b)}"></td>
+      <td class="small">${evs.length ? evs.sort((x, y) => x.start - y.start).map(c => `${esc(L.confeds.find(x => x.id === c.confed)?.short || '')} ${dayLabel(c.year, c.start, { weekday: false })}`).join(' · ') : '<span class="muted">None this year</span>'}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-windows">Save windows</button></div>
   </section>
   <section class="card"><h2>Archive</h2><p class="muted">The federation saves automatically in this browser. Keep a copy to back it up or move it to another device.</p>
     <div class="row"><button class="btn" data-act="export">Download save</button><label class="btn">Load save file<input type="file" id="import-file" accept="application/json,.json" hidden></label><button class="btn" data-act="copy-save">Copy save to clipboard</button><button class="btn danger" data-act="new-dynasty">Start a new federation (2021)</button></div>

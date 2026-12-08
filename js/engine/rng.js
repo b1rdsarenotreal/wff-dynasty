@@ -42,3 +42,10 @@ export function shuffle(league, arr) {
   }
   return a;
 }
+
+/** A stable 32-bit hash of a string, for orderings that mustn't use (or disturb) the league RNG. */
+export function hashStr(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return h >>> 0;
+}

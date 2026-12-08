@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207180809';
-import { rankingTable } from './engine/rankings.js?v=20261207180809';
-import { winnerOf } from './engine/tournament.js?v=20261207180809';
-import { winProbability } from './engine/sim.js?v=20261207180809';
-import { formatTime } from './engine/time.js?v=20261207180809';
-import { FLAGS } from './flags.js?v=20261207180809';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207183651';
+import { rankingTable } from './engine/rankings.js?v=20261207183651';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207183651';
+import { winProbability } from './engine/sim.js?v=20261207183651';
+import { formatTime } from './engine/time.js?v=20261207183651';
+import { FLAGS } from './flags.js?v=20261207183651';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -190,7 +190,7 @@ export function bracket(comp) {
   const planned = [];
   for (let n = size; n >= 2; n /= 2) planned.push(n);
   const col = (ms, n, i) => {
-    const day = comp.koStart + i;
+    const day = koRoundDay(comp, i);
     const name = n === 2 ? (comp.places && comp.type !== 'confed' ? 'Final' : 'Medal games') : n === 4 ? 'Semifinals' : n === 8 ? 'Quarterfinals' : `Round of ${n}`;
     const games = ms
       ? ms.map(m => bgame(comp, m)).join('')

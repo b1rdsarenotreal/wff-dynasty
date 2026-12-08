@@ -44,8 +44,27 @@ with sync_playwright() as p:
     pg.click("[data-act=save-settings]"); pg.wait_for_selector(".toast >> text=Last-Chance Qualifier was updated")
     assert "9 nations play for" in pg.inner_text("#app"), "LCQ field size shown"
     shot(pg, "01c-office-lcq")
+    # Hosts for future editions, and confederation windows
+    pg.select_option('[data-host="WC2026"]', "NED"); pg.fill('[data-hostcity="WC2026"]', "Haarlem")
+    pg.click("[data-act=save-hosts]"); pg.wait_for_selector(".toast >> text=Hosts confirmed")
+    assert pg.locator('[data-host="WC2026"]').input_value() == "NED"
+    pg.fill('[data-win="confed"][data-end="0"]', "2021-07-05"); pg.click("[data-act=save-windows]"); pg.wait_for_selector(".toast >> text=Windows saved")
+    shot(pg, "01d-office-hosts")
+    # Bracket builder on a confederation championship
+    go(pg, "c-2021-CF-EU"); pg.click(".tabs >> text=Format"); pg.wait_for_selector("text=Bracket builder")
+    pg.click("[data-act=bb-mode][data-mode=custom]"); pg.wait_for_selector("[data-bb]")
+    pg.locator('[data-bb="0"][data-side="1"]').select_option("B1")
+    pg.click("[data-act=bb-save]"); pg.wait_for_selector(".toast >> text=Bracket saved")
+    assert pg.locator('[data-bb="0"][data-side="1"]').input_value() == "B1", "custom pairing kept"
+    vals = [x.input_value() for x in pg.locator("[data-bb]").all()]
+    assert len(set(vals)) == len(vals), "picking a used place swaps it"
+    pg.wait_for_timeout(2500)
+    shot(pg, "01e-bracket-builder")
     # Draw ceremony for the first event (a spring Challenger Cup qualifier)
-    go(pg, "c-2021-CCQ-PA"); pg.click(".tabs >> text=Draw")
+    # (each confederation plays on its own dates, so find the one that opens the season)
+    for cf in ["PA", "EU", "AO", "AF"]:
+        go(pg, f"c-2021-CCQ-{cf}"); pg.click(".tabs >> text=Draw"); pg.wait_for_timeout(300)
+        if pg.locator(".pots").count(): break
     pg.wait_for_selector(".pots")
     pg.click("text=Draw next nation"); pg.wait_for_selector(".draw-last")
     pg.click("text=Draw next nation")

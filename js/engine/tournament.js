@@ -1,7 +1,7 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207180809';
-import { shuffle } from './rng.js?v=20261207180809';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207183651';
+import { shuffle } from './rng.js?v=20261207183651';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -217,7 +217,7 @@ export function setFormat(league, comp, patch) {
   }
   if (patch.koSize != null) {
     const k = +patch.koSize;
-    if (![0, 2, 4, 8, 16].includes(k)) throw new Error('Knockout size must be 0, 2, 4, 8 or 16.');
+    if (![0, 2, 4, 8, 16, 32].includes(k)) throw new Error('Knockout size must be 0, 2, 4, 8, 16 or 32.');
     if (n && k > n) throw new Error('The knockout can’t be bigger than the field.');
     if (!f.groups && k < 2) throw new Error('A knockout-only event needs a bracket.');
     f.koSize = k;
@@ -225,6 +225,10 @@ export function setFormat(league, comp, patch) {
   if (patch.thirdPlace != null) f.thirdPlace = !!patch.thirdPlace;
   if (patch.groupHosts != null) f.groupHosts = !!patch.groupHosts;
   if (patch.classification != null) f.classification = !!patch.classification;
+  if ((patch.koSize != null && +patch.koSize !== comp.format.koSize) || (patch.groups != null && +patch.groups !== comp.format.groups)) {
+    delete f.bracket; // a custom bracket is for one shape only
+    f.custom = true; // keep this shape if the field is rebuilt
+  }
   comp.format = f;
   if (patch.start != null) comp.start = Math.max(1, Math.min(360, Math.round(+patch.start)));
   if (patch.host !== undefined) comp.host = patch.host || null;
@@ -426,11 +430,153 @@ function currentMaxRound(comp) {
   return comp.matches.reduce((mx, m) => Math.max(mx, m.round), 0);
 }
 
+/** Standard seeded bracket order for n (a power of two): 1 v n, and the top seeds meet as late as possible.
+ *  Returns pairs of 0-based seed indexes in bracket order (pair 1's winner meets pair 2's, and so on). */
+export function seedOrder(n) {
+  let slots = [1];
+  while (slots.length < n) {
+    const m = slots.length * 2;
+    slots = slots.flatMap(s => [s, m + 1 - s]);
+  }
+  const pairs = [];
+  for (let i = 0; i < slots.length; i += 2) pairs.push([slots[i] - 1, slots[i + 1] - 1]);
+  // Keep the long-standing order for 8 (1v8, 4v5, 2v7, 3v6) and 16.
+  if (n === 8) return [[0, 7], [3, 4], [1, 6], [2, 5]];
+  if (n === 16) return [[0, 15], [7, 8], [3, 12], [4, 11], [1, 14], [6, 9], [2, 13], [5, 10]];
+  return pairs;
+}
+
+const knockoutSize = n => (n <= 2 ? 2 : 2 ** Math.ceil(Math.log2(n)));
+
+/**
+ * The places a knockout is filled from, for the bracket builder: group places
+ * (A1, B2…), the best nations of a place across groups (R3-1 = best third-placed
+ * nation), or seeds for a knockout-only event (S1…).
+ */
+export function bracketSources(comp) {
+  const k = comp.format.koSize;
+  const g = comp.format.pools ? 1 : comp.format.groups;
+  const n = comp.entrants.length;
+  if (!g) return Array.from({ length: Math.max(k, n) }, (_, i) => `S${i + 1}`);
+  const per = Math.ceil(n / g);
+  const out = [];
+  for (let pos = 1; pos <= per; pos++) {
+    for (let gi = 0; gi < g; gi++) out.push(g === 1 ? `A${pos}` : `${LETTERS[gi]}${pos}`);
+    if (g > 1) for (let i = 1; i <= g; i++) out.push(`R${pos}-${i}`);
+  }
+  return out;
+}
+
+export function sourceLabel(src, comp) {
+  const single = !comp.format.groups || comp.format.pools || comp.format.groups === 1;
+  if (src[0] === 'S') return `Seed ${src.slice(1)}`;
+  if (src[0] === 'R') {
+    const [pos, i] = src.slice(1).split('-').map(Number);
+    return `${i === 1 ? 'Best' : `${ordinalShort(i)} best`} ${ordinalShort(pos)}-placed`;
+  }
+  const pos = +src.slice(1);
+  return single ? `${ordinalShort(pos)} in the table` : `${src} · ${src[0]} ${pos === 1 ? 'winner' : pos === 2 ? 'runner-up' : ordinalShort(pos)}`;
+}
+
+/** The standard bracket as a template: places in seed order, same-group meetings avoided. */
+export function defaultBracket(comp) {
+  const k = comp.format.koSize;
+  if (!k) return [];
+  const g = comp.format.pools ? 1 : comp.format.groups;
+  let seeds;
+  if (!g) seeds = Array.from({ length: k }, (_, i) => `S${i + 1}`);
+  else if (g === 1) seeds = Array.from({ length: k }, (_, i) => `A${i + 1}`);
+  else {
+    const per = Math.floor(k / g);
+    seeds = [];
+    for (let pos = 1; pos <= per; pos++) for (let gi = 0; gi < g; gi++) seeds.push(`${LETTERS[gi]}${pos}`);
+    for (let i = 1; seeds.length < k; i++) seeds.push(`R${per + 1}-${i}`);
+  }
+  const pairs = seedOrder(k).map(([i, j]) => [seeds[i], seeds[j]]);
+  const grp = s => (s[0] === 'R' || s[0] === 'S' ? null : s[0]);
+  if (g > 1) for (let i = 0; i < pairs.length; i++) {
+    if (grp(pairs[i][0]) && grp(pairs[i][0]) === grp(pairs[i][1])) {
+      for (let j = 0; j < pairs.length; j++) {
+        if (j === i) continue;
+        const a = pairs[i][1], b = pairs[j][1];
+        if (grp(pairs[i][0]) !== grp(b) && grp(pairs[j][0]) !== grp(a)) {
+          pairs[i][1] = b;
+          pairs[j][1] = a;
+          break;
+        }
+      }
+    }
+  }
+  return pairs;
+}
+
+/** Check a bracket template: the right number of first-round games, each place used once. */
+export function validBracket(comp, pairs) {
+  const k = comp.format.koSize;
+  if (!Array.isArray(pairs) || pairs.length !== k / 2) return `The bracket needs ${k / 2} first-round games.`;
+  const flat = pairs.flat();
+  const ok = new Set(bracketSources(comp));
+  if (flat.some(s => !ok.has(s))) return 'Every slot needs a place from the groups.';
+  if (new Set(flat).size !== flat.length) return 'Each place can only be used once.';
+  return null;
+}
+
+/** Set (or clear) a custom bracket. Allowed until the knockout has started; the group stage can be under way. */
+export function setBracket(league, comp, pairs, opts = {}) {
+  if (comp.koRounds.length) throw new Error('The knockout has already been drawn up: swap nations in the bracket instead.');
+  const f = { ...comp.format };
+  if (pairs) {
+    const err = validBracket(comp, pairs);
+    if (err) throw new Error(err);
+    f.bracket = pairs.map(p => p.slice());
+  } else delete f.bracket;
+  if (opts.koGap != null) f.koGap = Math.max(1, Math.min(14, Math.round(+opts.koGap)));
+  if (opts.koRest != null) f.koRest = Math.max(0, Math.min(7, Math.round(+opts.koRest)));
+  if (opts.thirdPlace != null) f.thirdPlace = !!opts.thirdPlace;
+  if (opts.classification != null) f.classification = !!opts.classification;
+  comp.format = f;
+}
+
+/** Swap two nations in the knockout's first round (before any of its results). */
+export function swapInBracket(league, comp, a, b) {
+  const first = (comp.koRounds[0] || []).map(id => getMatch(comp, id));
+  if (!first.length) throw new Error('The knockout hasn’t been drawn up yet.');
+  if (first.some(m => m.result) || comp.koRounds.length > 1) throw new Error('The first knockout round has started.');
+  const ma = first.find(m => m.away === a || m.home === a);
+  const mb = first.find(m => m.away === b || m.home === b);
+  if (!ma || !mb || a === b) throw new Error('Pick two nations in the first round.');
+  const put = (m, from, to) => { if (m.away === from) m.away = to; else m.home = to; };
+  if (ma === mb) { [ma.away, ma.home] = [ma.home, ma.away]; return; }
+  put(ma, a, '__');
+  put(mb, b, a);
+  put(ma, '__', b);
+}
+
+/** Resolve a custom bracket's places to nations. */
+function resolveSources(league, comp, pairs) {
+  const tables = comp.groups.map((_, gi) => groupStandings(league, comp, gi));
+  const byPos = {};
+  const get = src => {
+    if (src[0] === 'S') return { code: comp.entrants[+src.slice(1) - 1], group: null, pos: null, tag: String(src.slice(1)) };
+    if (src[0] === 'R') {
+      const [pos, i] = src.slice(1).split('-').map(Number);
+      byPos[pos] ||= tables.map((t, gi) => t[pos - 1] && { ...t[pos - 1], group: gi }).filter(Boolean)
+        .sort((x, y) => y.pct - x.pct || y.rd - x.rd || x.ra - y.ra);
+      const r = byPos[pos][i - 1];
+      return r && { code: r.code, group: r.group, pos, tag: `${LETTERS[r.group]}${pos}` };
+    }
+    const gi = LETTERS.indexOf(src[0]);
+    const r = tables[gi]?.[+src.slice(1) - 1];
+    return r && { code: r.code, group: gi, pos: r.pos, tag: comp.groups.length > 1 ? `${LETTERS[gi]}${r.pos}` : ordinalShort(r.pos) };
+  };
+  return pairs.map(([x, y]) => [get(x), get(y)]);
+}
+
 function buildBracket(league, comp, seeds) {
+  const custom = comp.format.bracket && !validBracket(comp, comp.format.bracket) ? resolveSources(league, comp, comp.format.bracket) : null;
+  if (custom && custom.flat().every(Boolean) && new Set(custom.flat().map(x => x.code)).size === custom.flat().length) return placeBracket(league, comp, custom, custom.flat());
   const n = seeds.length;
-  const order = n === 8 ? [[0, 7], [3, 4], [1, 6], [2, 5]] : n === 4 ? [[0, 3], [1, 2]] : n === 16
-    ? [[0, 15], [7, 8], [3, 12], [4, 11], [1, 14], [6, 9], [2, 13], [5, 10]] : [[0, 1]];
-  const pairs = order.map(([i, j]) => [seeds[i], seeds[j]]);
+  const pairs = seedOrder(knockoutSize(n)).map(([i, j]) => [seeds[i], seeds[j]]);
   for (let i = 0; i < pairs.length; i++) {
     if (pairs[i][0].group !== null && pairs[i][0].group === pairs[i][1].group && comp.groups.length > 1) {
       for (let j = 0; j < pairs.length; j++) {
@@ -445,15 +591,20 @@ function buildBracket(league, comp, seeds) {
       }
     }
   }
+  placeBracket(league, comp, pairs, seeds);
+}
+
+function placeBracket(league, comp, pairs, seeds) {
+  const n = seeds.length;
   if (comp.koStart == null) {
     const lastDay = comp.matches.reduce((mx, m) => Math.max(mx, m.day), comp.start);
-    comp.koStart = comp.format.koStartOffset != null ? comp.start + comp.format.koStartOffset : lastDay + 2;
+    comp.koStart = comp.format.koStartOffset != null ? comp.start + comp.format.koStartOffset : lastDay + (comp.format.koGap || 2);
   }
   comp.seeds = seeds.map(s => s.code);
   // How each nation reached the knockout: group and place (A1, B2…), or table place in a single group.
   comp.seedTags = {};
   seeds.forEach((s, i) => {
-    comp.seedTags[s.code] = s.pos == null ? String(i + 1) : comp.groups.length > 1 ? `${LETTERS[s.group]}${s.pos}` : ordinalShort(s.pos);
+    comp.seedTags[s.code] = s.tag || (s.pos == null ? String(i + 1) : comp.groups.length > 1 ? `${LETTERS[s.group]}${s.pos}` : ordinalShort(s.pos));
   });
   const round = currentMaxRound(comp) + 1;
   const label = koLabel(n);
@@ -607,13 +758,18 @@ function progress(league, comp) {
     if (comp.format.koSize >= 2) {
       const adv = koAdvancers(league, comp);
       buildBracket(league, comp, adv);
-      if (comp.format.classification) startConsolation(league, comp, adv.map(a => a.code));
+      if (comp.format.classification) startConsolation(league, comp, comp.seeds.slice());
     } else finishCompetition(league, comp);
     return;
   }
   advanceMain(league, comp);
   for (const key of Object.keys(comp.classTracks || {})) advanceTrack(league, comp, key);
   if (mainDone(comp) && tracksDone(comp)) finishCompetition(league, comp);
+}
+
+/** Day a knockout round is played (0 = first round), with any rest days between rounds. */
+export function koRoundDay(comp, i) {
+  return comp.koStart + i * (1 + (comp.format.koRest || 0));
 }
 
 function koVenue(league, comp) {
@@ -631,7 +787,7 @@ function advanceMain(league, comp) {
   const main = last.filter(m => m.stage !== 'Third place');
   if (main.length === 1) return;
   const round = currentMaxRound(comp) + 1;
-  const day = comp.koStart + comp.koRounds.length;
+  const day = koRoundDay(comp, comp.koRounds.length);
   const venue = koVenue(league, comp);
   const winners = main.map(winnerOf);
   const ids = [];
@@ -667,7 +823,7 @@ function startConsolation(league, comp, advanced) {
   const seeds = rest.slice(0, size);
   comp.classTracks = comp.classTracks || {};
   const t = (comp.classTracks.cons = { label: `Consolation (${base}th–${base + size - 1}th)`, base, size, rounds: [], out: [] });
-  const order = size === 8 ? [[0, 7], [3, 4], [1, 6], [2, 5]] : [[0, 3], [1, 2]];
+  const order = seedOrder(size);
   const round = currentMaxRound(comp) + 1;
   const stage = size === 8 ? 'Consolation round 1' : `${base}th–${base + 3}th semifinal`;
   t.rounds.push(order.map(([i, j]) => {
@@ -682,7 +838,7 @@ function advanceTrack(league, comp, key) {
   const last = t.rounds[t.rounds.length - 1].map(id => getMatch(comp, id));
   if (!last.every(m => m.result) || last.some(m => m.place)) return;
   const round = currentMaxRound(comp) + 1;
-  const day = Math.max(...last.map(m => m.day)) + 1;
+  const day = Math.max(...last.map(m => m.day)) + 1 + (comp.format.koRest || 0);
   const venue = koVenue(league, comp);
   const add = (away, home, stage, place) => {
     const m = newMatch(comp, { away, home, stage, round, ko: true, day, venue });

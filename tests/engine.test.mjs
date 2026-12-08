@@ -14,7 +14,17 @@ assert.deepEqual([...new Set(types2021)], ['ccqual', 'confedqual', 'nationsleagu
 assert.equal(types2021.filter(t => t === 'ccqual').length, 4, 'one Challenger Cup qualifier per confederation');
 
 // Spring qualifiers come first, then Nations League week 1; every game has a day and venue.
-assert.equal(nextDay(league), 100);
+assert.equal(nextDay(league), 85);
+// Each confederation schedules its events on its own dates inside the window.
+{
+  const starts = c => yearCompetitions(league).filter(x => x.type === c).map(x => x.start);
+  for (const [t, a, b] of [['ccqual', 85, 108], ['confedqual', 110, 132], ['confed', 182, 213]]) {
+    const st = starts(t);
+    assert.ok(st.every(d => d >= a && d <= b), `${t} inside its window`);
+    assert.ok(new Set(st).size === st.length, `${t} on different days: ${st}`);
+  }
+  for (const q of yearCompetitions(league).filter(x => x.type === 'confedqual')) assert.ok(q.start <= findCompetition(league, q.qualifiesFor).start - 12);
+}
 while (nextDay(league) < 140) simulate(league, 'day');
 const cc = findCompetition(league, '2021-CC');
 assert.ok(drawDue(league) || true);
@@ -275,4 +285,76 @@ console.log('OK');
   const l2 = findCompetition(lg, '2021-LCQ');
   assert.equal(l2.fieldSize, 4); assert.equal(l2.format.groups, 1);
   console.log('LCQ entries OK');
+}
+
+// Bracket builder: custom pairings, rest days, swaps.
+{
+  const T = await import('../js/engine/tournament.js');
+  const lg = createLeague(780);
+  const c = findCompetition(lg, '2021-CF-PA');
+  const def = T.defaultBracket(c);
+  assert.equal(def.length, c.format.koSize / 2);
+  assert.equal(T.validBracket(c, def), null);
+  const custom = [['A1', 'B1'], ['C1', 'D1'], ['A2', 'B2'], ['C2', 'D2']];
+  T.setBracket(lg, c, custom, { koRest: 1, koGap: 3 });
+  assert.match(T.validBracket(c, [['A1', 'A1'], ['C1', 'D1'], ['A2', 'B2'], ['C2', 'D2']]), /once/);
+  for (let g = 0; g < 400 && !c.koRounds.length; g++) simulate(lg, 'day', c.id);
+  const first = c.koRounds[0].map(id => c.matches.find(m => m.id === id));
+  assert.deepEqual(first.map(m => [c.seedTags[m.home], c.seedTags[m.away]].sort()), custom.map(p => p.slice().sort()));
+  const lastGroupDay = Math.max(...c.matches.filter(m => !m.ko).map(m => m.day));
+  assert.equal(c.koStart, lastGroupDay + 3);
+  // swap two nations in the first round
+  const [a, b] = [first[0].home, first[1].away];
+  T.swapInBracket(lg, c, a, b);
+  assert.ok(first[1].away === a || first[1].home === a);
+  assert.ok(first[0].home === b || first[0].away === b);
+  for (let g = 0; g < 400 && c.status !== 'done'; g++) simulate(lg, 'day', c.id);
+  const sf = c.koRounds[1].map(id => c.matches.find(m => m.id === id));
+  assert.equal(sf[0].day, c.koStart + 2, 'a rest day between knockout rounds');
+  assert.deepEqual(T.seedOrder(32).length, 16);
+  console.log('bracket builder OK');
+}
+
+// Bigger World Cups and Olympics; hosts picked ahead.
+{
+  const L2 = await import('../js/engine/league.js');
+  assert.deepEqual(L2.majorFormat(16), { groups: 4, koSize: 8, thirdPlace: true });
+  assert.deepEqual(L2.majorFormat(8), { groups: 2, koSize: 4, thirdPlace: true });
+  assert.equal(L2.majorFormat(24).koSize, 16);
+  assert.equal(L2.majorFormat(32).groups, 8);
+  const lg = createLeague(781);
+  lg.hosts.WC2026 = 'NED';
+  lg.settings.worldCupSize = 24;
+  for (let g = 0; g < 2000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  advanceYear(lg);
+  const wc = findCompetition(lg, '2022-WC');
+  assert.equal(wc.entrants.length, 24);
+  assert.equal(wc.format.koSize, 16);
+  lg.settings.worldCupSize = 20;
+  assert.equal(L2.refreshMajors(lg), 1);
+  assert.equal(wc.entrants.length, 20);
+  assert.ok(L2.majorKeys(2022, 8).includes('WC2026'));
+  console.log('major sizes OK');
+}
+
+// Match times are mixed: the same nation isn't always first on the field.
+{
+  const { scheduleDay } = await import('../js/engine/time.js');
+  const lg = createLeague(782);
+  const nl = findCompetition(lg, '2021-NL');
+  for (let g = 0; g < 200 && nl.status !== 'active'; g++) simulate(lg, 'day');
+  const firsts = new Map();
+  const days = [...new Set(nl.matches.filter(m => !m.ko).map(m => m.day))];
+  for (const d of days) {
+    const games = nl.matches.filter(m => m.day === d).map(match => ({ match }));
+    const t = scheduleDay(lg, 2021, games);
+    const byVenue = {};
+    for (const m of games.map(g => g.match)) (byVenue[m.venue.city] ||= []).push(m);
+    for (const ms of Object.values(byVenue)) {
+      const f = ms.slice().sort((x, y) => t.get(x.id).local - t.get(y.id).local)[0];
+      for (const c of [f.home, f.away]) firsts.set(c, (firsts.get(c) || 0) + 1);
+    }
+  }
+  assert.ok(Math.max(...firsts.values()) < days.length - 2, `first-slot counts ${[...firsts.values()]}`);
+  console.log('mixed match times OK');
 }

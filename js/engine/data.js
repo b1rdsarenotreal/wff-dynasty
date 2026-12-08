@@ -204,6 +204,14 @@ export const EVENT_DAYS = {
   olympics: 208, // ~July 27
 };
 
+// Windows (first and last day of year) inside which each confederation schedules its own event.
+export const EVENT_WINDOWS = {
+  ccqual: [85, 108], // Challenger Cup qualifiers: late March to mid April
+  confedqualSameYear: [110, 132], // spring qualifiers for this year's championships: late April to mid May
+  confed: [182, 213], // confederation championships: July
+  confedqual: [244, 280], // qualifiers for next year's championships: September
+};
+
 // Fixed Olympic hosts; other hosts are drawn when needed.
 export const DEFAULT_HOSTS = {
   OG2024: 'FRA',
