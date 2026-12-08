@@ -475,8 +475,8 @@ console.log('OK');
     for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
     advanceYear(lg);
   }
-  assert.deepEqual(w, [1, 1, 0.5, 0.25, 0]);
-  console.log('starting points fade OK');
+  assert.deepEqual(w, [1, 1, 1, 1, 1]);
+  console.log('starting points kept OK');
 }
 
 // Confederation strength: coefficients, scaled match points and bonuses, lower base.
@@ -538,13 +538,22 @@ console.log('OK');
   console.log('hits and errors estimated OK', (sh / n).toFixed(2), (se / n).toFixed(2));
 }
 
-// A newly admitted nation joins on 1,000 points, whatever its strength.
+// A newly admitted nation starts at the bottom, unranked until it has played 5 games.
 {
+  const Lg = await import('../js/engine/league.js');
   const lg = createLeague(791);
-  const n = (await import('../js/engine/league.js')).addNation(lg, { code: 'JAM', name: 'Jamaica', confed: 'PA', overall: 80, city: 'Kingston' });
-  assert.equal(n.points, 1000);
-  const m = (await import('../js/engine/league.js')).addNation(lg, { code: 'ALG', name: 'Algeria', confed: 'AF', overall: 20, city: 'Algiers' });
-  assert.equal(m.points, 1000);
-  assert.ok(n.rating.off === 80 && m.rating.off === 20, 'strength still set');
-  console.log('admitted nations join on 1,000 OK');
+  const floor = Math.min(...Object.values(lg.nations).map(x => x.points));
+  const n = Lg.addNation(lg, { code: 'JAM', name: 'Jamaica', confed: 'PA', overall: 80, city: 'Kingston' });
+  assert.ok(Math.abs(n.points - floor) < 0.01, 'joins on the lowest total');
+  assert.ok(n.provisional && n.provGames === 0);
+  assert.equal(rankingTable(lg).at(-1).code, 'JAM', 'listed last while unranked');
+  const c = friendlyComp(lg);
+  for (let i = 0; i < 5; i++) {
+    const m = addFriendly(lg, 'JAM', 'ISV');
+    recordResult(lg, c, m, manualResult({ away: 10, home: 0, innings: 5 }));
+    if (i === 3) { assert.ok(n.provisional); clearResult(lg, c, m); assert.equal(n.provGames, 3); recordResult(lg, c, m, manualResult({ away: 10, home: 0, innings: 5 })); }
+  }
+  assert.ok(!n.provisional, 'ranked after 5 games');
+  assert.ok(n.points > floor, 'climbed by winning');
+  console.log('new members unranked until 5 games OK');
 }

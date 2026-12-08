@@ -193,6 +193,8 @@ with sync_playwright() as p:
     shot(pg, "17c-admit")
     go(pg, "nation-JAM"); assert "Jamaica" in pg.inner_text("#app")
     assert pg.locator(".flag").first.get_attribute("src").startswith("data:image/webp"), "real flag for an admitted nation"
+    go(pg, "ranking"); assert pg.locator("tr.unranked").count() == 1 and "0 of 5 games" in pg.inner_text("tr.unranked"), "new member listed as unranked"
+    shot(pg, "17d-ranking-unranked")
     go(pg, "members"); pg.fill("#member-search", "ital"); pg.wait_for_timeout(400)
     assert pg.locator(".member").count() == 1, "search filters members"
     pg.click(".seg >> text=Table")

@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207203730';
-import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207203730';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207203730';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207203730';
+} from './engine/league.js?v=20261207204926';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261207204926';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207204926';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207204926';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207203730';
+} from './engine/records.js?v=20261207204926';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207203730';
+} from './ui.js?v=20261207204926';
 
 let L, S;
 export function bindViews(league, state) {
@@ -676,8 +676,10 @@ export function ranking() {
   const cf = S.rankConfed;
   const isLive = ri === hist.length - 1;
   const pts = isLive ? Object.fromEntries(Object.values(L.nations).map(n => [n.code, n.points])) : rel.points;
-  const order = Object.keys(pts).filter(c => N(c)).sort((a, b) => pts[b] - pts[a]);
-  const prevOrder = prevRel ? Object.keys(prevRel.points).sort((a, b) => prevRel.points[b] - prevRel.points[a]) : [];
+  const unr = new Set(isLive ? Object.values(L.nations).filter(n => n.provisional).map(n => n.code) : rel.unranked || []);
+  const order = Object.keys(pts).filter(c => N(c) && !unr.has(c)).sort((a, b) => pts[b] - pts[a]);
+  const unrList = [...unr].filter(c => N(c) && (!cf || N(c).confed === cf)).sort((a, b) => (N(b).provGames || 0) - (N(a).provGames || 0) || N(a).name.localeCompare(N(b).name));
+  const prevOrder = prevRel ? Object.keys(prevRel.points).filter(c => !(prevRel.unranked || []).includes(c)).sort((a, b) => prevRel.points[b] - prevRel.points[a]) : [];
   const list = order.filter(c => !cf || N(c).confed === cf);
   const movers = prevRel ? order.filter(c => prevOrder.includes(c)).map(c => ({ c, d: prevOrder.indexOf(c) + 1 - (order.indexOf(c) + 1) })).sort((a, b) => b.d - a.d) : [];
   const top = order.slice(0, 8);
@@ -696,6 +698,7 @@ export function ranking() {
         const d = pp != null ? pts[c] - pp : 0;
         return `<tr class="clickable" data-href="#nation-${c}"><td class="pos big">${r}</td><td>${moveArrow(pr ? pr - r : 0)}</td><td>${team(c, { size: 30 })}</td><td class="num b">${fmt(pts[c], 2)}</td><td class="num muted">${pp != null ? fmt(pp, 2) : '—'}</td><td class="num ${d > 0 ? 'good' : d < 0 ? 'bad' : 'muted'}">${d ? signed(d) : '—'}</td><td>${confBadge(N(c).confed)}</td></tr>`;
       }).join('')}
+      ${unrList.length ? `<tr class="unranked-head"><td colspan="7">Unranked: new members enter the ranking after ${PROVISIONAL_GAMES} games</td></tr>${unrList.map(c => `<tr class="clickable unranked" data-href="#nation-${c}"><td class="pos">NR</td><td></td><td>${team(c, { size: 30 })}</td><td class="num muted">${fmt(pts[c], 2)}</td><td class="num muted" colspan="2">${isLive ? `${N(c).provGames || 0} of ${PROVISIONAL_GAMES} games` : ''}</td><td>${confBadge(N(c).confed)}</td></tr>`).join('')}` : ''}
     </tbody></table></div></section>
     <aside>
       <section class="card"><h3>This release</h3><p class="rel-name">${esc(rel.label)}</p><p class="small muted" style="margin:0">A new release comes out after every tournament and at year end.${isLive ? ' Points shown are live, including matches since this release.' : ''}</p></section>
@@ -711,7 +714,7 @@ export function ranking() {
           ${L.settings.confedWeighting !== false ? `<li><b>Confederation strength:</b> a match counts at the average of the two nations' confederation coefficients (${L.confeds.map(c => `${esc(c.short)} ${confedCoef(L, c.id).toFixed(2)}`).join(', ')}), and confederation-event bonuses at their own.</li>` : ''}
           <li>${L.settings.noLossInKnockouts ? 'Knockout losers at final tournaments keep their points.' : 'Knockout losers lose points as in any match.'}</li>
           <li><b>Placement bonuses</b> count in full this year and next, then at ${BONUS_WEIGHTS[2] * 100}% and ${BONUS_WEIGHTS[3] * 100}%.</li>
-          <li><b>Starting points:</b> every nation starts from a base of 1,000 plus a head start (or minus a deficit) from its strength when it joined. That edge fades on the same scale, so after four years the ranking rests only on results.</li>
+          <li><b>Starting points:</b> the founding nations started from 1,000 plus a head start (or minus a deficit) from their strength. It doesn't fade: a nation that doesn't live up to it gives points to the nations that beat it. New members start at the bottom of the table and are unranked until they've played ${PROVISIONAL_GAMES} games.</li>
         </ul><a class="small" href="#office">Ranking regulations →</a></section>
     </aside>
   </div>`;

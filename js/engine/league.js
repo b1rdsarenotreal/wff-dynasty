@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207203730';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207203730';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints } from './rankings.js?v=20261207203730';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207203730';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207203730';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207204926';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207204926';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207204926';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207204926';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207204926';
 
 export const SAVE_VERSION = 2;
 
@@ -682,20 +682,21 @@ export function migrateLeague(league) {
     league.cqByFinish = true;
     if (!isConfedYear(league.year) && league.competitions.some(c => c.type === 'confedqual' && c.year === league.year && !c.directBy)) refreshConfedQuals(league);
   }
-  // Admitted nations join on 1,000 points (they used to start from their strength).
-  if (!league.admitJoinBase) {
+  // Starting points no longer fade (restored in full), and new members are unranked until
+  // they've played 5 games, entering at the bottom of the table.
+  if (!league.provisionalMembers) {
+    league.provisionalMembers = true;
     league.admitJoinBase = true;
+    refreshAllPoints(league);
     const founders = new Set(NATIONS.map(r => r[0]));
+    const games = {};
+    for (const c of league.competitions) for (const m of c.matches) if (m.result) for (const x of [m.away, m.home]) games[x] = (games[x] || 0) + 1;
     for (const n of Object.values(league.nations)) {
-      if (founders.has(n.code) || n.admitted) continue;
-      const year = n.seed?.year ?? league.year;
-      const played = n.elo - START_BASE; // match points won or lost since joining
-      joinAtBase(league, n);
-      n.admitted = year;
-      n.seed.year = year;
-      n.elo = Math.round((START_BASE + played) * 100) / 100;
-      refreshPoints(league, n);
+      if (founders.has(n.code)) continue;
+      n.admitted ??= n.seed?.year ?? league.year;
+      n.provisional = true; // keep it out of the floor while it is placed
     }
+    for (const n of Object.values(league.nations)) if (!founders.has(n.code)) joinAtBase(league, n, games[n.code] || 0);
   }
   return league;
 }
@@ -1129,14 +1130,18 @@ export function addNation(league, { code, name, confed, overall: ovr, colors, ci
   return league.nations[code];
 }
 
-/** A newly admitted nation enters the ranking on exactly 1,000 points, whatever its strength
- *  (its strength only matters on the field). If its confederation's base is lower, it drifts
- *  to that base over four seasons like any starting points. */
-function joinAtBase(league, n) {
-  n.admitted = league.year;
-  n.elo = START_BASE;
-  n.seed = { pts: 0, year: league.year };
-  fitSeed(league, n);
+/** A newly admitted nation starts on the lowest total among ranked nations, whatever its
+ *  strength (strength only matters on the field), and is unranked until it has played
+ *  PROVISIONAL_GAMES games. Then it climbs by winning. */
+function joinAtBase(league, n, played = 0) {
+  n.admitted ??= league.year;
+  n.provGames = played;
+  n.provisional = played < PROVISIONAL_GAMES;
+  const ranked = Object.values(league.nations).filter(x => x !== n && !x.provisional);
+  const floor = ranked.length ? Math.min(...ranked.map(x => x.points)) : START_BASE;
+  n.seed = { pts: 0, year: league.year, fit: true };
+  refreshPoints(league, n);
+  n.seed.pts = Math.round((floor - (n.points - (n.elo - START_BASE))) * 100) / 100; // bottom of the table, plus anything already won or lost
   refreshPoints(league, n);
 }
 
