@@ -114,9 +114,18 @@ with sync_playwright() as p:
     assert pg.inner_text(".card-head h2") != shown, "arrow moves to the next day"
     pg.locator(".mr:has(.mr-score.pending)").first.click()
     pg.wait_for_selector("dialog[open] [data-ls]")
-    for side, runs in (("away", [0, 1, 0, 0, 2, 0, 0]), ("home", [0, 0, 0, 1, 0, 0, 1])):
+    # Tab goes down and up the innings: away 1st, home 1st, away 2nd...
+    away, home = [0, 1, 0, 0, 2, 0, 0], [0, 0, 0, 1, 0, 0, 1]
+    pg.click('dialog [data-ls="away"][data-i="0"]')
+    for i in range(7):
+        pg.keyboard.type(str(away[i])); pg.keyboard.press("Tab")
+        pg.keyboard.type(str(home[i])); pg.keyboard.press("Tab")
+    assert pg.evaluate("document.activeElement.id") == "r-away", "after the 7th inning Tab goes to the runs"
+    pg.keyboard.press("Shift+Tab")
+    assert pg.evaluate("document.activeElement.dataset.ls + document.activeElement.dataset.i") == "home6", "Shift+Tab goes back up"
+    for side, runs in (("away", away), ("home", home)):
         for i, r in enumerate(runs):
-            pg.fill(f'dialog [data-ls="{side}"][data-i="{i}"]', str(r))
+            assert pg.input_value(f'dialog [data-ls="{side}"][data-i="{i}"]') == str(r), f"{side} {i}"
     pg.fill("#h-away", "7"); pg.fill("#h-home", "5")
     shot(pg, "03-entry", False)
     pg.click("dialog button:text-is(\"Save result\")")

@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups,
-} from './engine/league.js?v=20261207195411';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207195411';
-import { manualResult } from './engine/sim.js?v=20261207195411';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207195411';
-import { playedGames, teamView } from './engine/records.js?v=20261207195411';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207195411';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207195411';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207195411';
-import * as P from './pages.js?v=20261207195411';
+} from './engine/league.js?v=20261207200247';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207200247';
+import { manualResult } from './engine/sim.js?v=20261207200247';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207200247';
+import { playedGames, teamView } from './engine/records.js?v=20261207200247';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207200247';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207200247';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207200247';
+import * as P from './pages.js?v=20261207200247';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -96,6 +96,27 @@ let navigating = false;
 
 // ---------- match report / score entry ----------
 const modal = document.getElementById('modal');
+
+// Score entry: Tab moves down and up the line score (away 1st, home 1st, away 2nd…),
+// then through runs, hits and errors the same way, like the MCS dynasty.
+function scoreTabOrder() {
+  const order = [];
+  const n = modal.querySelectorAll('[data-ls="away"]').length;
+  for (let i = 0; i < n; i++) order.push(`[data-ls="away"][data-i="${i}"]`, `[data-ls="home"][data-i="${i}"]`);
+  order.push('#r-away', '#r-home', '#h-away', '#h-home', '#e-away', '#e-home');
+  return order.map(sel => modal.querySelector(sel)).filter(Boolean);
+}
+modal.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const order = scoreTabOrder();
+  const i = order.indexOf(e.target);
+  if (i < 0) return;
+  const next = order[i + (e.shiftKey ? -1 : 1)];
+  if (!next) return; // past the last box: normal Tab moves on to the buttons
+  e.preventDefault();
+  next.focus();
+  next.select?.();
+});
 let modalMatch = null;
 let extraInnings = 0;
 
@@ -429,7 +450,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261207195411');
+        S.world = await import('./world.js?v=20261207200247');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
