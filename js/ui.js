@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207213235';
-import { rankingTable } from './engine/rankings.js?v=20261207213235';
-import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207213235';
-import { winProbability } from './engine/sim.js?v=20261207213235';
-import { formatTime } from './engine/time.js?v=20261207213235';
-import { FLAGS } from './flags.js?v=20261207213235';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207214418';
+import { rankingTable } from './engine/rankings.js?v=20261207214418';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207214418';
+import { winProbability } from './engine/sim.js?v=20261207214418';
+import { formatTime } from './engine/time.js?v=20261207214418';
+import { FLAGS } from './flags.js?v=20261207214418';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -170,7 +170,20 @@ function compLink(comp, m) {
   return `<a class="ev-link" href="#c-${comp.id}" data-act="open-comp" data-comp="${comp.id}" data-tab="${tab}" title="Open the ${esc(comp.name)} ${what}">${eventBadge(comp)}</a>`;
 }
 
-export function matchRow(comp, m, { showComp = false, showDate = false, time = null } = {}) {
+const seqOf = m => +m.id.slice(m.id.lastIndexOf('-') + 1);
+/** A nation's win-loss record in this event, through this game (or going into it, if unplayed). */
+export function eventRecord(comp, code, m) {
+  let w = 0, l = 0;
+  const upTo = seqOf(m);
+  for (const x of comp.matches) {
+    if (!x.result || (x.away !== code && x.home !== code)) continue;
+    if (x.day > m.day || (x.day === m.day && seqOf(x) > upTo)) continue;
+    (x.result.away > x.result.home) === (x.away === code) ? w++ : l++;
+  }
+  return { w, l };
+}
+
+export function matchRow(comp, m, { showComp = false, showDate = false, time = null, records = showComp } = {}) {
   const r = m.result;
   const aw = r && r.away > r.home;
   const sideCls = isAway => (r ? ((isAway ? aw : !aw) ? 'win' : 'loss') : '');
@@ -180,12 +193,17 @@ export function matchRow(comp, m, { showComp = false, showDate = false, time = n
   const status = r ? `<span class="mr-status">${statusText(r)}${r.simulated ? '' : ' <span class="badge manual" title="Entered by you">E</span>'}</span>` : '<span class="mr-status"></span>';
   const actions = r ? `<button class="btn sm ghost" data-act="box" data-id="${m.id}">Report</button>`
     : `<button class="btn sm" data-act="box" data-id="${m.id}">Enter</button><button class="btn sm ghost" data-act="sim-match" data-id="${m.id}">Sim</button>`;
+  const rec = code => {
+    if (!records || comp.type === 'friendly') return '';
+    const { w, l } = eventRecord(comp, code, m);
+    return `<small class="mr-rec" title="Record in the ${esc(comp.name)}${r ? ', after this game' : ', going into this game'}">${w}–${l}</small>`;
+  };
   const name = code => `<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${L.settings.managed.includes(code) ? '<span class="star">★</span>' : ''}`;
   return `<div class="mr" data-act="box" data-id="${m.id}" tabindex="0">
     ${time ? `<span class="mr-time"><b>${formatTime(time.utc)}</b><small>${formatTime(time.utc, time.tz)} in ${esc(time.city)}</small><span class="mr-stage">${showComp ? compLink(comp, m) + ' ' : ''}${esc(m.stage)}</span></span>` : `<span class="mr-stage">${showComp ? compLink(comp, m) + ' ' : ''}${esc(m.stage)}${showDate && r ? ` <em>${dayLabel(comp.year, m.day, { weekday: false })}</em>` : ''}</span>`}
-    <span class="mr-team away ${sideCls(true)}">${name(m.away)}${flag(m.away, 30)}</span>
+    <span class="mr-team away ${sideCls(true)}">${rec(m.away)}${name(m.away)}${flag(m.away, 30)}</span>
     ${score}
-    <span class="mr-team home ${sideCls(false)}">${flag(m.home, 30)}${name(m.home)}${m.neutral ? '' : '<span class="host-tag" title="Playing at home">H</span>'}</span>
+    <span class="mr-team home ${sideCls(false)}">${flag(m.home, 30)}${name(m.home)}${m.neutral ? '' : '<span class="host-tag" title="Playing at home">H</span>'}${rec(m.home)}</span>
     ${status}
     <span class="mr-act">${actions}</span>
   </div>`;

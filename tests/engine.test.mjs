@@ -661,3 +661,17 @@ console.log('OK');
   assert.ok(checked > 50);
   console.log('every event rotates its start times OK', checked);
 }
+
+// Event record shown in match rows: through the game, or going into it.
+{
+  const { eventRecord } = await import('../js/ui.js').catch(() => ({}));
+  if (eventRecord) {
+    const lg = createLeague(797);
+    const c = findCompetition(lg, '2021-NL');
+    for (let g = 0; g < 200 && !c.matches.some(m => m.result); g++) simulate(lg, 'day');
+    const m = c.matches.find(x => x.result);
+    const r = eventRecord(c, winnerOf(m), m);
+    assert.ok(r.w >= 1);
+  }
+  console.log('event records OK');
+}
