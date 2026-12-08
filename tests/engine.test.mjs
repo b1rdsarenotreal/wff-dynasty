@@ -682,6 +682,7 @@ console.log('OK');
   const T = await import('../js/engine/tournament.js');
   const lg = createLeague(798);
   lg.settings.cupDivSizes = { PA: 9 };
+  lg.settings.cupDowns = { PA: 2 }; // two-group divisions still send down only each group's last
   Lg.refreshCups(lg, ['PA']);
   const divs = yearCompetitions(lg).filter(c => c.type === 'confedcup' && c.confed === 'PA');
   const big = divs.filter(c => c.entrants.length >= 8);
@@ -694,7 +695,8 @@ console.log('OK');
     if (c.places === 2) assert.deepEqual(c.qualified.slice().sort(), [final.home, final.away].sort(), 'finalists go up');
     if (c.places === 1) assert.deepEqual(c.qualified, [winnerOf(final)]);
     if (c.down) {
-      assert.equal(c.relegated.length, 2 * c.down);
+      assert.equal(c.down, 1);
+      assert.equal(c.relegated.length, 2);
       c.groups.forEach((_, gi) => assert.ok(c.relegated.includes(T.groupStandings(lg, c, gi).at(-1).code), 'last in each group goes down'));
     }
   }
