@@ -576,3 +576,27 @@ console.log('OK');
   assert.ok(!Lg.welcomeNation(lg, 'BAR').some(x => x.includes('Cup')), 'cups already under way');
   console.log('admitted nations join this season OK');
 }
+
+// No automatic places: everyone qualifies, the championship survives, and its host is named later.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(793);
+  lg.settings.confedQual = { EU: { size: 16, direct: 0, format: 'groups' } };
+  Lg.refreshConfedQuals(lg);
+  const ch = findCompetition(lg, '2021-CF-EU');
+  const q = findCompetition(lg, '2021-CQ-EU');
+  assert.ok(ch, 'championship still there');
+  assert.equal(q.direct.length, 0);
+  assert.equal(q.places, 16);
+  assert.equal(ch.host, null);
+  for (let g = 0; g < 400 && q.status !== 'done'; g++) simulate(lg, 'day', q.id);
+  drawDue(lg); resolveEntrants(lg, ch);
+  assert.equal(ch.entrants.length, 16);
+  assert.ok(ch.host && ch.entrants.includes(ch.host), 'host named from the field');
+  // A championship lost to the old bug comes back.
+  const lg2 = createLeague(794);
+  lg2.competitions = lg2.competitions.filter(c => c.id !== '2021-CF-EU');
+  Lg.migrateLeague(lg2);
+  assert.ok(findCompetition(lg2, '2021-CF-EU'), 'restored');
+  console.log('zero automatic places OK');
+}

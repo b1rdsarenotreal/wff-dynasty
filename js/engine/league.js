@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207210108';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207210108';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207210108';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207210108';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207210108';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207210454';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207210454';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207210454';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207210454';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207210454';
 
 export const SAVE_VERSION = 2;
 
@@ -323,10 +323,11 @@ export function buildConfedChampionship(league, cf, y, table = rankingTable(leag
       lazy = 'cf';
     } else entrants = members.slice(0, Math.min(size, members.length));
   }
-  const host = pick(league, entrants.slice(0, Math.min(8, entrants.length)));
+  // With no automatic places the host is named once the qualifiers have set the field.
+  const host = entrants.length ? pick(league, entrants.slice(0, Math.min(8, entrants.length))) : null;
   const champ = makeCompetition({
     id: `${y}-CF-${cf.id}`, type: 'confed', name: `${y} ${cf.short} Championship`, short: `${cf.short} Championship`, year: y,
-    confed: cf.id, host, city: league.nations[host].city, start: champStart, entrants, format: confedFormat(size), qualifiesFor: target,
+    confed: cf.id, host, city: host ? league.nations[host].city : null, start: champStart, entrants, format: confedFormat(size), qualifiesFor: target,
     lazy, direct: lazy ? entrants.slice() : null,
   });
   champ.fieldSize = size;
@@ -391,12 +392,15 @@ export function refreshConfedQuals(league, only = null) {
       continue;
     }
     const champ = league.competitions.find(c => c.id === `${y}-CF-${cf.id}`);
-    if (!champ || !untouched(champ) || !untouched(q)) continue;
-    if (league.competitions.some(c => c.id === `${y - 1}-CQ-${cf.id}` && c.status === 'done')) continue; // field already earned
-    const target = champ.qualifiesFor;
+    // A missing championship (lost to an earlier bug) is rebuilt too.
+    if (champ && (!untouched(champ) || !untouched(q))) continue;
+    if (champ && league.competitions.some(c => c.id === `${y - 1}-CQ-${cf.id}` && c.status === 'done')) continue; // field already earned
+    const target = champ ? champ.qualifiesFor : majorKey(y + 1);
+    // Build first, then swap in, so a failure can never leave the confederation without its championship.
+    const built = buildConfedChampionship(league, cf, y, table, target, nextDay(league) ?? 0, champ?.start ?? null);
+    if (!built.length) continue;
     remove(q);
     remove(champ);
-    const built = buildConfedChampionship(league, cf, y, table, target, nextDay(league) ?? 0, champ.start);
     league.competitions.push(...built);
     n++;
   }
@@ -565,6 +569,10 @@ export function resolveEntrants(league, comp) {
       if (!ent.includes(n.code)) ent.push(n.code);
     }
     comp.entrants = ent.slice(0, size);
+    if (!comp.host && comp.entrants.length) {
+      comp.host = pick(league, comp.entrants.slice(0, Math.min(8, comp.entrants.length)));
+      comp.city = league.nations[comp.host].city;
+    }
   } else if (comp.lazy === 'lcq') {
     const key = comp.qualifiesFor;
     const host = league.hosts[key];
@@ -708,6 +716,10 @@ export function migrateLeague(league) {
       const inCup = league.competitions.some(c => c.type === 'confedcup' && c.year === y && c.entrants.includes(n.code));
       if (!inCup) welcomeNation(league, n.code);
     }
+  }
+  // Bring back a confederation championship lost when its automatic places were set to 0.
+  if (isConfedYear(league.year) && league.confeds.some(cf => nationsInConfed(league, cf.id).length >= 4 && !league.competitions.some(c => c.id === `${league.year}-CF-${cf.id}`))) {
+    refreshConfedQuals(league, league.confeds.filter(cf => !league.competitions.some(c => c.id === `${league.year}-CF-${cf.id}`)).map(cf => cf.id));
   }
   return league;
 }

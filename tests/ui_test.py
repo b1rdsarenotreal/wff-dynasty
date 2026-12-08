@@ -40,6 +40,10 @@ with sync_playwright() as p:
     go(pg, "c-2021-CF-AF"); pg.click(".tabs >> text=Qualification")
     assert "How the field is made" in pg.inner_text("#app"), "championship shows its field route"
     shot(pg, "01b-confed-field")
+    # No automatic places at all: the championship stays, filled entirely by qualifying
+    go(pg, "office"); pg.fill('[data-cq="AF"][data-k="direct"]', "0")
+    pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
+    go(pg, "c-2021-CF-AF"); assert "Host named once the field is set" in pg.inner_text("#app"), "championship survives 0 automatic places"
     go(pg, "office"); pg.fill('[data-slot="lcqWorldCup"][data-cfid="PA"]', "3")
     pg.click("[data-act=save-settings]"); pg.wait_for_selector(".toast >> text=Last-Chance Qualifier was updated")
     assert "9 nations play for" in pg.inner_text("#app"), "LCQ field size shown"

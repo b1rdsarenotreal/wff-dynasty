@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207210108';
-import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261207210108';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207210108';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207210108';
+} from './engine/league.js?v=20261207210454';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261207210454';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207210454';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207210454';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207210108';
+} from './engine/records.js?v=20261207210454';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207210108';
+} from './ui.js?v=20261207210454';
 
 let L, S;
 export function bindViews(league, state) {
@@ -46,7 +46,7 @@ function eventDates(c) {
 function hostLine(c) {
   if (c.type === 'nationsleague') return `${[...new Set(c.poolHosts.flat())].length} host cities · Finals in ${esc(N(c.finalsHost)?.city || '')}`;
   if (c.type === 'friendly') return 'Various venues';
-  if (!c.host && (c.lazy === 'lcq' || c.lazy === 'cc')) return 'Host named once the field is set';
+  if (!c.host && (c.lazy === 'lcq' || c.lazy === 'cc' || c.lazy === 'cf')) return 'Host named once the field is set';
   if (c.format.groupHosts) return c.groupHosts ? `Groups hosted in ${[...new Set(c.groupHosts.map(h => N(h).city))].map(esc).join(' · ')}` : 'Each group hosted by its top-ranked nation';
   return c.host ? `${esc(c.city)}, ${esc(N(c.host).name)}` : '';
 }
