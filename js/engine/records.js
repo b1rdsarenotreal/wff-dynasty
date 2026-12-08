@@ -1,5 +1,5 @@
 // Derived history: season summaries, head-to-head, titles and the record book.
-import { winnerOf } from './tournament.js?v=20261207191238';
+import { winnerOf } from './tournament.js?v=20261207192708';
 
 const PLACE_TEXT = ['Champion', 'Runner-up', 'Third', 'Fourth'];
 
@@ -34,6 +34,12 @@ export function record(games, code) {
 export function finishText(comp, code) {
   const i = comp.placements.indexOf(code);
   if (i < 0) return '';
+  if (comp.type === 'confedcup') {
+    const div = 'ABCDEFGHIJ'[comp.division] || comp.division + 1;
+    const n = comp.placements.length;
+    const tag = comp.division === 0 && i < comp.places ? ' · Challenger Cup' : comp.division > 0 && i < comp.places ? ' · Promoted' : comp.down && i >= n - comp.down ? ' · Relegated' : '';
+    return `Div. ${div} ${ordinal(i + 1)}${tag}`;
+  }
   if (comp.places && comp.type !== 'confed') return comp.qualified?.includes(code) ? 'Qualified' : comp.koRounds.flat().some(id => { const m = comp.matches.find(x => x.id === id); return m.away === code || m.home === code; }) ? 'Knockout' : 'Eliminated';
   if (i < 4 && comp.koRounds.length) return PLACE_TEXT[i];
   if (comp.koRounds.length) {
@@ -174,6 +180,7 @@ export const FAMILIES = [
   { key: 'challenger', name: 'WFF Challenger Cup', short: 'Challenger Cup', every: 'Every year' },
   { key: 'lcq', name: 'Last-Chance Qualifier', short: 'Last-Chance Qualifier', every: 'Odd years, after the confederation championships', qual: true },
   { key: 'confedqual', name: 'Confederation Championship Qualifiers', short: 'Confed Qualifiers', every: 'Even years, for the next year’s championships', qual: true },
+  { key: 'confedcup', name: 'Confederation Cups', short: 'Confederation Cups', every: 'Every spring, in divisions with promotion and relegation', qual: true },
   { key: 'ccqual', name: 'Challenger Cup Qualifiers', short: 'Challenger Cup Qualifiers', every: 'Every spring', qual: true },
 ];
 const TITLE_TYPES = ['olympics', 'worldcup', 'nationsleague', 'confed', 'challenger'];

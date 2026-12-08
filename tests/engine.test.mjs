@@ -10,18 +10,30 @@ import { recordBook, nationYears, headToHead, titles } from '../js/engine/record
 const league = createLeague(12345);
 assert.equal(league.year, 2021);
 const types2021 = yearCompetitions(league).map(c => c.type);
-assert.deepEqual([...new Set(types2021)], ['ccqual', 'confedqual', 'nationsleague', 'challenger', 'confed', 'lcq']);
-assert.equal(types2021.filter(t => t === 'ccqual').length, 4, 'one Challenger Cup qualifier per confederation');
+assert.deepEqual([...new Set(types2021)], ['confedcup', 'confedqual', 'nationsleague', 'challenger', 'confed', 'lcq']);
+assert.ok(types2021.filter(t => t === 'confedcup').length >= 8, 'Confederation Cup divisions');
+// Confederation Cups: every non-Nations League nation is in exactly one division of its confederation.
+{
+  const cups = yearCompetitions(league).filter(c => c.type === 'confedcup');
+  const inCup = cups.flatMap(c => c.entrants);
+  assert.equal(new Set(inCup).size, inCup.length, 'one division each');
+  for (const n of Object.values(league.nations)) assert.equal(inCup.includes(n.code), !league.nationsLeagueCore.includes(n.code), `${n.code} placed correctly`);
+  for (const c of cups) {
+    assert.ok(c.entrants.every(x => league.nations[x].confed === c.confed));
+    assert.ok(c.entrants.length >= 3 && c.entrants.length <= 8, `${c.id} size ${c.entrants.length}`);
+  }
+}
 
 // Spring qualifiers come first, then Nations League week 1; every game has a day and venue.
-assert.equal(nextDay(league), 85);
+assert.ok(nextDay(league) >= 84 && nextDay(league) <= 90);
 // Each confederation schedules its events on its own dates inside the window.
 {
   const starts = c => yearCompetitions(league).filter(x => x.type === c).map(x => x.start);
-  for (const [t, a, b] of [['ccqual', 85, 108], ['confedqual', 110, 132], ['confed', 182, 213]]) {
+  for (const [t, a, b] of [['confedcup', 84, 108], ['confedqual', 110, 132], ['confed', 182, 213]]) {
     const st = starts(t);
     assert.ok(st.every(d => d >= a && d <= b), `${t} inside its window`);
-    assert.ok(new Set(st).size === st.length, `${t} on different days: ${st}`);
+    if (t !== 'confedcup') assert.ok(new Set(st).size === st.length, `${t} on different days: ${st}`);
+    else assert.equal(new Set(st).size, 4, 'each confederation on its own dates');
   }
   for (const q of yearCompetitions(league).filter(x => x.type === 'confedqual')) assert.ok(q.start <= findCompetition(league, q.qualifiesFor).start - 12);
 }
@@ -101,10 +113,14 @@ assert.ok(g.result.extra);
   assert.equal(league.rngState, before);
 }
 
-// Challenger Cup field = 4 direct + 4 qualifier winners
+// Challenger Cup field = the top 2 of every Division A
 resolveEntrants(league, cc);
 assert.equal(cc.entrants.length, 8);
-for (const q of yearCompetitions(league).filter(c => c.type === 'ccqual')) assert.ok(cc.entrants.includes(q.qualified[0]), 'CC qualifier winner is in');
+for (const q of yearCompetitions(league).filter(c => c.type === 'confedcup' && c.division === 0)) {
+  assert.equal(q.qualified.length, 2);
+  for (const x of q.qualified) assert.ok(cc.entrants.includes(x), 'Division A top 2 are in');
+}
+assert.ok(cc.host && cc.entrants.includes(cc.host));
 
 // Friendly
 const f = addFriendly(league, 'USA', 'JPN', { day: 120 });
@@ -228,7 +244,7 @@ for (let i = 0; i < 12; i++) {
 }
 // One ranking release per round of side-by-side events
 const labels2021 = league.rankHistory.filter(h => h.label.startsWith('2021')).map(h => h.label);
-assert.deepEqual(labels2021, ['2021 start', '2021 Challenger Cup Qualifiers', '2021 Confederation Qualifiers', '2021 Nations League', '2021 Challenger Cup', '2021 Confederation Championships', '2021 Last-Chance Qualifier', '2021 end']);
+assert.deepEqual(labels2021, ['2021 start', '2021 Confederation Cups', '2021 Confederation Qualifiers', '2021 Nations League', '2021 Challenger Cup', '2021 Confederation Championships', '2021 Last-Chance Qualifier', '2021 end']);
 console.log(champs.join('\n'));
 console.log(`games ${games}, runs/game ${(totalRuns / games).toFixed(2)}, run-rule ${(100 * runRules / games).toFixed(1)}%, extras ${(100 * extras / games).toFixed(1)}%`);
 console.log('Top 8:', rankingTable(league).slice(0, 8).map(n => `${n.code} ${n.points.toFixed(0)}`).join(' | '));
@@ -375,4 +391,41 @@ console.log('OK');
     assert.ok(Math.abs(lg.nations.USA.ratingF[k] - u[k]) < 1e-6 && Math.abs(lg.nations.JPN.ratingF[k] - j[k]) < 1e-6, 'undo restores ratings');
   }
   console.log('dynamic ratings OK');
+}
+
+// Confederation Cups: promotion and relegation, and nations moving to and from the Nations League.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(784);
+  for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  const y = lg.year;
+  const divs = JSON.parse(JSON.stringify(lg.cups));
+  const nl = findCompetition(lg, `${y}-NL`), cc = findCompetition(lg, `${y}-CC`);
+  const relegated = nl.placements.at(-1), promoted = cc.placements[0];
+  advanceYear(lg);
+  for (const cf of lg.confeds) {
+    const before = divs[cf.id].divs, after = lg.cups[cf.id].divs;
+    const sizes = Lg.divisionSizes(lg, after.flat().length);
+    assert.deepEqual(after.map(d => d.length), sizes, `${cf.id} divisions balanced`);
+    if (before.length > 1) {
+      const b = findCompetition(lg, `${y}-CUP-${cf.id}-B`);
+      const a = findCompetition(lg, `${y}-CUP-${cf.id}-A`);
+      if (b.placements[0] !== promoted) assert.ok(after[0].includes(b.placements[0]), `${cf.id} Division B winner goes up`);
+      assert.ok(!after[0].includes(a.placements.at(-1)) || a.placements.at(-1) === relegated, `${cf.id} Division A last goes down`);
+    }
+  }
+  const rcf = lg.nations[relegated].confed;
+  if (relegated !== promoted) {
+    assert.ok(lg.cups[rcf].divs[0].includes(relegated), 'relegated from the Nations League back to Division A');
+    assert.ok(!Object.values(lg.cups).some(c => c.divs.flat().includes(promoted)), 'Challenger Cup winner leaves the Confederation Cup');
+  }
+  const cups = yearCompetitions(lg).filter(c => c.type === 'confedcup');
+  assert.ok(cups.every(c => c.entrants.every(x => !lg.nationsLeagueCore.includes(x))));
+  // more movement when the setting says so
+  lg.settings.cupUp = 2; lg.settings.cupDown = 2;
+  for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  advanceYear(lg);
+  const moved = Object.values(lg.cups).flatMap(c => Object.values(c.moves)).filter(v => v === 'up').length;
+  assert.ok(moved >= 6, `two up per division (${moved})`);
+  console.log('confederation cups OK');
 }

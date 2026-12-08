@@ -206,7 +206,8 @@ export const EVENT_DAYS = {
 
 // Windows (first and last day of year) inside which each confederation schedules its own event.
 export const EVENT_WINDOWS = {
-  ccqual: [85, 108], // Challenger Cup qualifiers: late March to mid April
+  ccqual: [85, 108], // (old saves) Challenger Cup qualifiers
+  confedcup: [84, 108], // Confederation Cups, every division: late March to mid April
   confedqualSameYear: [110, 132], // spring qualifiers for this year's championships: late April to mid May
   confed: [182, 213], // confederation championships: July
   confedqual: [244, 280], // qualifiers for next year's championships: September
@@ -223,6 +224,11 @@ export const DEFAULT_SETTINGS = {
   startYear: 2021,
   nationsLeagueSize: 12,
   challengerSize: 8,
+  // Confederation Cups: each confederation's nations outside the Nations League, in divisions.
+  cupDivSize: 6, // about this many nations per division
+  cupUp: 1, // promoted from each division
+  cupDown: 1, // relegated from each division
+  cupToCC: 2, // top of each Division A go to the Challenger Cup
   confedMaxEntrants: 16,
   confedDirect: 12, // top-ranked members go straight into their championship; the rest qualify
   confedQual: {}, // per confederation: { size, direct, format: 'groups' | 'playoff' }
@@ -248,6 +254,7 @@ export const DEFAULT_SETTINGS = {
     olympics: { group: 40, ko: 45 },
     confedqual: { group: 10, ko: 10 },
     ccqual: { group: 8, ko: 8 },
+    confedcup: { group: 8, ko: 8 },
     lcq: { group: 25, ko: 30 },
   },
   // Bonus points by final placement (index 0 = champion)
@@ -260,6 +267,7 @@ export const DEFAULT_SETTINGS = {
     friendly: [],
     confedqual: [],
     ccqual: [],
+    confedcup: [],
     lcq: [],
   },
   managed: [], // nations whose games stop bulk-sims for manual entry

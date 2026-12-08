@@ -1,9 +1,9 @@
 // Dynamic ratings: every result nudges both nations' batting, pitching and
 // fielding a little, by how they did against what was expected, plus a touch of
 // luck. Changes are stored on the match so a cleared result undoes them exactly.
-import { normal } from './rng.js?v=20261207191238';
+import { normal } from './rng.js?v=20261207192708';
 
-const K = { olympics: 1.2, worldcup: 1.2, confed: 1, nationsleague: 1, challenger: 0.9, lcq: 0.9, confedqual: 0.8, ccqual: 0.8, friendly: 0.5 };
+const K = { olympics: 1.2, worldcup: 1.2, confed: 1, nationsleague: 1, challenger: 0.9, lcq: 0.9, confedqual: 0.8, ccqual: 0.8, confedcup: 0.8, friendly: 0.5 };
 const EXP_RUNS = 3.9; // runs a side scores in an even game
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
@@ -17,12 +17,17 @@ function exact(n) {
   return n.ratingF;
 }
 
+/** Apply a change and return what was actually applied (the 10–99 limits can cut it short). */
 function apply(n, d, sign) {
   const f = exact(n);
+  const done = {};
   for (const k of ['off', 'pit', 'def']) {
-    f[k] = clamp(f[k] + sign * d[k], 10, 99);
+    const v = clamp(f[k] + sign * d[k], 10, 99);
+    done[k] = (v - f[k]) * sign;
+    f[k] = v;
     n.rating[k] = Math.round(f[k]);
   }
+  return done;
 }
 
 export function applyForm(league, comp, match) {
@@ -44,9 +49,8 @@ export function applyForm(league, comp, match) {
     return { off: round(0.7 * base + bat + luck()), pit: round(0.7 * base + arm + luck()), def: round(0.45 * base + 0.5 * arm + luck()) };
   };
   const homeWon = r.home > r.away;
-  match.form = { away: side(r.away, r.home, !homeWon, 1 - weHome), home: side(r.home, r.away, homeWon, weHome) };
-  apply(A, match.form.away, 1);
-  apply(H, match.form.home, 1);
+  const dA = side(r.away, r.home, !homeWon, 1 - weHome), dH = side(r.home, r.away, homeWon, weHome);
+  match.form = { away: apply(A, dA, 1), home: apply(H, dH, 1) };
 }
 
 export function revertForm(league, match) {

@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow,
-} from './engine/league.js?v=20261207191238';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207191238';
-import { manualResult } from './engine/sim.js?v=20261207191238';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207191238';
-import { playedGames, teamView } from './engine/records.js?v=20261207191238';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207191238';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207191238';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207191238';
-import * as P from './pages.js?v=20261207191238';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups,
+} from './engine/league.js?v=20261207192708';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207192708';
+import { manualResult } from './engine/sim.js?v=20261207192708';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207192708';
+import { playedGames, teamView } from './engine/records.js?v=20261207192708';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207192708';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207192708';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207192708';
+import * as P from './pages.js?v=20261207192708';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -429,7 +429,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261207191238');
+        S.world = await import('./world.js?v=20261207192708');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -563,6 +563,17 @@ const actions = {
       toast('Bracket saved.');
       commit();
     } catch (e) { toast(e.message, 'error'); }
+  },
+  'save-cups'() {
+    const n = (id, lo, hi, d) => { const v = document.getElementById(id)?.value; return Math.max(lo, Math.min(hi, Math.round(v === '' || v == null ? d : +v))); };
+    const st = L.settings;
+    st.cupDivSize = n('cup-size', 3, 10, 6);
+    st.cupUp = n('cup-up', 0, 4, 1);
+    st.cupDown = n('cup-down', 0, 4, 1);
+    st.cupToCC = n('cup-cc', 1, 4, 2);
+    const now = refreshCups(L);
+    toast(now ? `Saved. ${L.year} Confederation Cup divisions rebuilt.` : 'Saved. The new rules start next season.');
+    commit();
   },
   'save-windows'() {
     const w = { ...(L.settings.windows || {}) };

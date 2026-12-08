@@ -60,11 +60,15 @@ with sync_playwright() as p:
     assert len(set(vals)) == len(vals), "picking a used place swaps it"
     pg.wait_for_timeout(2500)
     shot(pg, "01e-bracket-builder")
-    # Draw ceremony for the first event (a spring Challenger Cup qualifier)
-    # (each confederation plays on its own dates, so find the one that opens the season)
-    for cf in ["PA", "EU", "AO", "AF"]:
-        go(pg, f"c-2021-CCQ-{cf}"); pg.click(".tabs >> text=Draw"); pg.wait_for_timeout(300)
-        if pg.locator(".pots").count(): break
+    # Confederation Cup division: table markers and the confederation's divisions
+    go(pg, "confed-PA"); pg.wait_for_selector("text=PAFC Confederation Cup")
+    shot(pg, "00a-cup-divisions")
+    # Draw ceremony: give a Confederation Cup division two groups, then draw it
+    go(pg, "c-2021-CUP-PA-A"); pg.click(".tabs >> text=Format"); pg.wait_for_selector("#fm-groups")
+    pg.select_option("#fm-groups", "2"); pg.select_option("#fm-ko", "2")
+    pg.click("[data-act=save-format]"); pg.wait_for_timeout(300)
+    pg.click(".tabs >> text=Draw")
+    pg.click("text=Prepare the draw") if pg.locator("text=Prepare the draw").count() else None
     pg.wait_for_selector(".pots")
     pg.click("text=Draw next nation"); pg.wait_for_selector(".draw-last")
     pg.click("text=Draw next nation")
@@ -148,12 +152,17 @@ with sync_playwright() as p:
     # Nations League table marks the relegation place; knockout shows group places
     go(pg, "c-2021-NL"); pg.click(".tabs >> text=Table")
     assert pg.locator("tr.releg").count() == 1, "relegation row"
+    go(pg, "c-2021-CUP-PA-B"); pg.click(".tabs >> text=Table")
+    assert pg.locator("tr.promo").count() == 1 and pg.locator("tr.releg").count() >= 1, "promotion and relegation rows"
+    shot(pg, "16b-cup-table")
+    go(pg, "c-2021-CC"); pg.click(".tabs >> text=Qualification"); assert "Division A" in pg.inner_text("#app")
     go(pg, "c-2021-CF-PA"); pg.click(".tabs >> text=Knockout")
     tags = pg.locator(".bracket").first.locator(".seed").all_inner_texts()
     assert tags and all(t[0] in "ABCD" and t[1:].isdigit() for t in tags[:8]), f"group-place tags: {tags[:8]}"
     # Win chances on an unplayed match
     go(pg, "office"); pg.wait_for_selector("[data-cq]")
     shot(pg, "17b-office-quals")
+    pg.fill("#cup-up", "2"); pg.click("[data-act=save-cups]"); pg.wait_for_selector(".toast >> text=next season")
     # Member search and table view
     # Admit a nation from the preset list
     go(pg, "members"); pg.click("[data-act=admit-open]"); pg.wait_for_selector("#ad-pick")

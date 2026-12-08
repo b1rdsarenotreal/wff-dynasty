@@ -1,19 +1,19 @@
 // Page views for the federation. Each returns an HTML string for #app.
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
-  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207191238';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207191238';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207191238';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207191238';
+  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
+} from './engine/league.js?v=20261207192708';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207192708';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207192708';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207192708';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207191238';
+} from './engine/records.js?v=20261207192708';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207191238';
+} from './ui.js?v=20261207192708';
 
 let L, S;
 export function bindViews(league, state) {
@@ -46,7 +46,7 @@ function eventDates(c) {
 function hostLine(c) {
   if (c.type === 'nationsleague') return `${[...new Set(c.poolHosts.flat())].length} host cities · Finals in ${esc(N(c.finalsHost)?.city || '')}`;
   if (c.type === 'friendly') return 'Various venues';
-  if (!c.host && c.lazy === 'lcq') return 'Host named once the field is set';
+  if (!c.host && (c.lazy === 'lcq' || c.lazy === 'cc')) return 'Host named once the field is set';
   if (c.format.groupHosts) return c.groupHosts ? `Groups hosted in ${[...new Set(c.groupHosts.map(h => N(h).city))].map(esc).join(' · ')}` : 'Each group hosted by its top-ranked nation';
   return c.host ? `${esc(c.city)}, ${esc(N(c.host).name)}` : '';
 }
@@ -72,7 +72,7 @@ function prevRelease() {
 function formPills(code, n = 5) {
   return `<span class="form">${form(L, code, n).map(f => `<i class="${f.won ? 'w' : 'l'}" title="${f.won ? 'W' : 'L'} ${f.f}-${f.a} vs ${esc(N(f.opp).name)}">${f.won ? 'W' : 'L'}</i>`).join('') || '<span class="muted small">—</span>'}</span>`;
 }
-const nextOf = { lcq: y => (y % 2 ? y + 2 : y + 1), confedqual: y => (y % 2 ? y + 1 : y + 2), ccqual: y => y + 1, olympics: y => y + (4 - (y % 4) || 4), worldcup: y => y + ((6 - (y % 4)) % 4 || 4), confed: y => (y % 2 ? y + 2 : y + 1), nationsleague: y => y + 1, challenger: y => y + 1 };
+const nextOf = { confedcup: y => y + 1, lcq: y => (y % 2 ? y + 2 : y + 1), confedqual: y => (y % 2 ? y + 1 : y + 2), ccqual: y => y + 1, olympics: y => y + (4 - (y % 4) || 4), worldcup: y => y + ((6 - (y % 4)) % 4 || 4), confed: y => (y % 2 ? y + 2 : y + 1), nationsleague: y => y + 1, challenger: y => y + 1 };
 
 // ======================= OVERVIEW =======================
 export function home() {
@@ -292,7 +292,19 @@ export function family(key) {
 }
 
 function isQual(c) {
-  return !!c.places && c.type !== 'confed';
+  return !!c.places && c.type !== 'confed' && c.type !== 'confedcup';
+}
+
+const divName = c => `Division ${divLetter(c.division)}`;
+
+/** Promotion, relegation and Challenger Cup places for a Confederation Cup division. */
+function cupText(c) {
+  const below = c.division < c.divisions - 1;
+  const parts = [];
+  if (c.division === 0) parts.push(`the top ${c.places} go to the ${c.year} Challenger Cup (the winner there is promoted to the Nations League)`);
+  else parts.push(`the top ${c.places === 1 ? 'nation is' : `${c.places} are`} promoted to Division ${divLetter(c.division - 1)}`);
+  if (below && c.down) parts.push(`the bottom ${c.down === 1 ? 'nation drops' : `${c.down} drop`} to Division ${divLetter(c.division + 1)}`);
+  return parts.join('; ');
 }
 
 function weekStart(c, w) {
@@ -305,6 +317,7 @@ function hostCityName(key, code) {
 
 function windowKind(c) {
   if (c.type === 'ccqual') return 'ccqual';
+  if (c.type === 'confedcup') return 'confedcup';
   if (c.type === 'confed') return 'confed';
   if (c.type === 'confedqual') return c.qualifiesFor === `${c.year}-CF-${c.confed}` ? 'confedqualSameYear' : 'confedqual';
   return null;
@@ -328,10 +341,12 @@ function qualTarget(c) {
 export function comp(id) {
   const c = findCompetition(L, id);
   if (!c) return '<div class="card empty">Competition not found.</div>';
-  const editions = c.type === 'confed' ? L.competitions.filter(x => x.type === 'confed' && x.confed === c.confed) : L.competitions.filter(x => x.type === c.type);
+  const editions = c.type === 'confed' ? L.competitions.filter(x => x.type === 'confed' && x.confed === c.confed)
+    : c.type === 'confedcup' ? L.competitions.filter(x => x.type === 'confedcup' && x.confed === c.confed && x.division === c.division)
+    : L.competitions.filter(x => x.type === c.type);
   const hasQual = c.type === 'worldcup' || c.type === 'olympics' || c.qualifiesFor;
-  const hasQualTab = hasQual || c.places;
-  const tabs = [['overview', 'Overview'], ...(c.type !== 'friendly' ? [['draw', 'Draw']] : []), ['matches', 'Matches'], ...(c.groups.length && c.status !== 'scheduled' ? [['groups', c.format.pools ? 'Table' : 'Groups']] : []), ...(c.format.koSize ? [['bracket', 'Knockout']] : []), ...(hasQualTab ? [['qual', 'Qualification']] : []), ...(c.type !== 'friendly' ? [['format', 'Format']] : [])];
+  const hasQualTab = hasQual || c.places || c.type === 'challenger';
+  const tabs = [['overview', 'Overview'], ...(c.type !== 'friendly' ? [['draw', 'Draw']] : []), ['matches', 'Matches'], ...(c.groups.length && c.status !== 'scheduled' ? [['groups', c.format.pools || c.type === 'confedcup' ? 'Table' : 'Groups']] : []), ...(c.format.koSize ? [['bracket', 'Knockout']] : []), ...(hasQualTab ? [['qual', 'Qualification']] : []), ...(c.type !== 'friendly' ? [['format', 'Format']] : [])];
   const tab = S.compTab && tabs.some(t => t[0] === S.compTab) ? S.compTab : 'overview';
   let body;
   if (tab === 'matches') body = compMatches(c);
@@ -364,11 +379,11 @@ function compOverview(c) {
     ? `${c.entrants.length} nations play each other once (${c.entrants.length - 1} matches each), spread over ${c.poolHosts.length} pool weeks in host cities around the world, with at least ${NL_TRAVEL_DAYS} days between weeks for travel, and counted in one table. Week 1 splits the field into two pools from ranking pots; in weeks 2 and 3 the halves of those pools cross over, so every pairing happens exactly once. The top ${c.format.koSize} go to the Finals in ${esc(N(c.finalsHost).city)}; the host ${esc(N(c.finalsHost).name)} qualifies automatically. The last-placed nation is relegated to the Challenger Cup.`
     : c.format.groups ? `${c.entrants.length} nations in ${c.format.groups} group${c.format.groups > 1 ? 's' : ''} of ${Math.round(c.entrants.length / c.format.groups)} play a round robin, then the top ${c.format.koSize} play a knockout${c.format.thirdPlace ? ' with gold and bronze medal games' : ''}.${c.format.classification ? ` Every place is played for: quarterfinal losers play a 5th–8th place bracket, and nations knocked out in the groups play a consolation bracket.` : ''}`
       : `${c.entrants.length} nations in a single-elimination knockout.${c.type === 'challenger' ? ' The winner is promoted to the Nations League.' : ''}`;
-  const qualText = c.places && c.type !== 'confed' ? ` ${c.places === 1 ? 'One nation qualifies' : `${c.places} nations qualify`} for the ${esc(qualTarget(c))}.` : '';
+  const qualText = c.type === 'confedcup' ? ` After the round robin, ${cupText(c)}.${c.division === 0 ? ' A nation relegated from the Nations League joins Division A the next season.' : ''}` : c.places && c.type !== 'confed' ? ` ${c.places === 1 ? 'One nation qualifies' : `${c.places} nations qualify`} for the ${esc(qualTarget(c))}.` : '';
   const placings = c.status === 'done' ? `<section class="card"><h2>Final standings</h2><div class="table-wrap"><table><thead><tr><th>Pos.</th><th>Nation</th><th class="num">W-L</th><th class="num">RF-RA</th><th>Reached</th>${isQual(c) ? '' : '<th class="num">Ranking bonus</th>'}${c.qualifiesFor && !isQual(c) ? '<th></th>' : ''}</tr></thead><tbody>
-    ${c.placements.map((code, i) => { const r = record(playedGames(L, (cc, m) => cc === c && (m.away === code || m.home === code)), code); return `<tr class="${isQual(c) && c.qualified?.includes(code) ? 'gold-row' : ''}"><td class="pos">${i < 3 && !isQual(c) ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td>${team(code)}</td><td class="num">${r.w}-${r.l}</td><td class="num">${r.rf}-${r.ra}</td><td>${esc(finishText(c, code))}</td>${isQual(c) ? '' : `<td class="num">${c.bonus[code] ? '+' + c.bonus[code] : ''}</td>`}${c.qualifiesFor && !isQual(c) ? `<td>${qualTag(c, code)}</td>` : ''}</tr>`; }).join('')}
+    ${c.placements.map((code, i) => { const r = record(playedGames(L, (cc, m) => cc === c && (m.away === code || m.home === code)), code); return `<tr class="${(isQual(c) || c.type === 'confedcup') && c.qualified?.includes(code) ? 'gold-row' : ''} ${c.type === 'confedcup' && c.down && i >= c.placements.length - c.down ? 'releg' : ''}"><td class="pos">${i < 3 && !isQual(c) ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td>${team(code)}</td><td class="num">${r.w}-${r.l}</td><td class="num">${r.rf}-${r.ra}</td><td>${esc(finishText(c, code))}</td>${isQual(c) ? '' : `<td class="num">${c.bonus[code] ? '+' + c.bonus[code] : ''}</td>`}${c.qualifiesFor && !isQual(c) ? `<td>${qualTag(c, code)}</td>` : ''}</tr>`; }).join('')}
   </tbody></table></div></section>` : '';
-  const entrants = !c.entrants.length ? `<section class="card"><h2>Field</h2><p class="muted">${c.lazy === 'lcq' ? 'Set once the confederation championships finish.' : 'Set once the qualifiers finish.'}</p></section>` : `<section class="card"><h2>${c.status === 'scheduled' ? 'Entered nations' : 'Participating nations'}</h2>${c.status === 'scheduled' ? `<p class="small muted">${c.draw ? 'The draw is ready: run it on the Draw tab, or it is completed automatically on opening day.' : `The draw is prepared when this is the next event on the calendar (${dayLabel(c.year, c.start)}).`}</p>` : ''}<div class="flag-grid">${c.entrants.map(code => `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>#${worldRank(code)}${notes[code] ? ` · ${esc(notes[code])}` : ''}</small></a>`).join('')}</div></section>`;
+  const entrants = !c.entrants.length ? `<section class="card"><h2>Field</h2><p class="muted">${c.lazy === 'lcq' ? 'Set once the confederation championships finish.' : c.lazy === 'cc' ? 'Set once the Confederation Cups finish: the top of each Division A.' : 'Set once the qualifiers finish.'}</p></section>` : `<section class="card"><h2>${c.status === 'scheduled' ? 'Entered nations' : 'Participating nations'}</h2>${c.status === 'scheduled' ? `<p class="small muted">${c.draw ? 'The draw is ready: run it on the Draw tab, or it is completed automatically on opening day.' : `The draw is prepared when this is the next event on the calendar (${dayLabel(c.year, c.start)}).`}</p>` : ''}<div class="flag-grid">${c.entrants.map(code => `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>#${worldRank(code)}${notes[code] ? ` · ${esc(notes[code])}` : ''}</small></a>`).join('')}</div></section>`;
   const venues = c.type === 'nationsleague'
     ? `<section class="card"><h2>Host cities</h2><div class="venues">${c.poolHosts.map((w, i) => `<div class="venue"><small>Week ${i + 1} · from ${dayLabel(c.year, weekStart(c, i), { weekday: false })}</small>${w.map(h => `<span>${flag(h, 24)} ${esc(N(h).city)}</span>`).join('')}</div>`).join('')}<div class="venue gold"><small>Finals · from ${dayLabel(c.year, c.start + c.format.koStartOffset, { weekday: false })}</small><span>${flag(c.finalsHost, 24)} ${esc(N(c.finalsHost).city)}</span></div></div></section>`
     : c.format.groupHosts ? `<section class="card"><h2>Venues</h2>${c.groupHosts ? `<div class="venues">${c.groupHosts.map((h, gi) => `<div class="venue"><small>${esc(c.groups[gi].name)}</small><span>${flag(h, 24)} ${esc(N(h).city)}</span></div>`).join('')}</div>` : '<p class="muted">Each group is played at the home of its top-ranked nation, named in the draw.</p>'}</section>`
@@ -394,7 +409,14 @@ function compMatches(c) {
 
 function standingsTable(c, gi, { cut = 0 } = {}) {
   const t = groupStandings(L, c, gi);
+  const cup = c.type === 'confedcup';
   const releg = c.type === 'nationsleague' ? t.length : 0;
+  if (cup) {
+    const down = c.down || 0;
+    return `<div class="table-wrap"><table class="std"><thead><tr><th>Pos.</th><th>Nation</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">PCT</th><th class="num">RF</th><th class="num">RA</th><th class="num">RD</th><th>Last 5</th></tr></thead><tbody>
+    ${t.map((r, i) => { const up = i < c.places, dn = down && i >= t.length - down; return `<tr class="${up ? 'q promo' : ''} ${i + 1 === c.places ? 'cutline' : ''} ${dn ? 'releg' : ''}"><td class="pos">${r.pos}</td><td>${team(r.code)}${up ? ` <span class="badge promo">${c.division === 0 ? 'Challenger Cup' : 'Promotion'}</span>` : dn ? ' <span class="badge releg">Relegation</span>' : ''}</td><td class="num">${r.gp}</td><td class="num b">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.pct.toFixed(3).replace(/^0/, '')}</td><td class="num">${r.rf}</td><td class="num">${r.ra}</td><td class="num">${r.rd > 0 ? '+' : ''}${r.rd}</td><td>${groupForm(c, gi, r.code)}</td></tr>`; }).join('')}
+    </tbody></table></div>`;
+  }
   return `<div class="table-wrap"><table class="std"><thead><tr><th>Pos.</th><th>Nation</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">PCT</th><th class="num">RF</th><th class="num">RA</th><th class="num">RD</th><th>Last 5</th></tr></thead><tbody>
     ${t.map((r, i) => `<tr class="${i + 1 === cut ? 'cutline' : ''} ${i < cut ? 'q' : ''} ${i + 1 === releg ? 'releg' : ''}"><td class="pos">${r.pos}</td><td>${team(r.code)}${i + 1 === releg ? ' <span class="badge releg">Relegation</span>' : ''}</td><td class="num">${r.gp}</td><td class="num b">${r.w}</td><td class="num">${r.l}</td><td class="num">${pct(r.w, r.l)}</td><td class="num">${r.rf}</td><td class="num">${r.ra}</td><td class="num ${r.rd > 0 ? 'good' : r.rd < 0 ? 'bad' : ''}">${r.rd > 0 ? '+' : ''}${r.rd}</td><td>${groupForm(c, gi, r.code)}</td></tr>`).join('')}
   </tbody></table></div>`;
@@ -406,11 +428,13 @@ function groupForm(c, gi, code) {
 
 function compGroups(c) {
   const cut = c.format.pools ? c.format.koSize : Math.max(1, Math.floor((c.format.koSize || 0) / Math.max(1, c.groups.length)));
+  if (c.type === 'confedcup') return `<section class="card"><h2>${esc(divName(c))} table</h2>${standingsTable(c, 0)}<p class="small"><span class="key-gold"></span> ${c.division === 0 ? 'To the Challenger Cup' : 'Promoted'}${c.down ? ' <span class="key-red"></span> Relegated' : ''}</p></section><p class="small muted">Ranked by wins, then head-to-head between two tied nations, run difference and fewest runs allowed.</p>`;
   return `<div class="${c.groups.length > 1 ? 'groups' : ''}">${c.groups.map((g, gi) => `<section class="card"><h2>${esc(g.name)}</h2>${standingsTable(c, gi, { cut })}${c.format.pools ? '<p class="small"><span class="key-gold"></span> Above the gold line: through to the Finals. <span class="key-red"></span> Red: the last-placed nation is relegated to the Challenger Cup.</p>' : ''}</section>`).join('')}</div>
     <p class="small muted">Ranked by wins, then head-to-head between two tied nations, run difference and fewest runs allowed.</p>`;
 }
 
 function compQual(c) {
+  if (c.type === 'confedcup') return cupCard(c);
   if (c.places && c.type !== 'confed') {
     const tgt = qualTarget(c);
     return `<section class="card"><h2>${c.places} place${c.places === 1 ? '' : 's'} in the ${esc(tgt)}</h2>
@@ -443,6 +467,11 @@ function majorQual(c) {
 }
 
 function compQualRest(c) {
+  if (c.type === 'challenger' && L.competitions.some(x => x.type === 'confedcup' && x.year === c.year && x.division === 0)) {
+    const tops = L.competitions.filter(x => x.type === 'confedcup' && x.year === c.year && x.division === 0);
+    return `<section class="card"><h2>How the field is made</h2><p>The top ${L.settings.cupToCC} of every confederation's Confederation Cup Division A${c.entrants.length && tops.length * L.settings.cupToCC !== c.entrants.length ? ` (topped up or trimmed to ${c.entrants.length} by world ranking)` : ''}. The winner is promoted to the Nations League.</p>
+      <div class="road-rows">${tops.map(q => `<div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} places</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Division A →</a></div>`).join('')}</div></section>`;
+  }
   if (c.type === 'challenger') {
     const quals = L.competitions.filter(x => x.type === 'ccqual' && x.year === c.year);
     return `<section class="card"><h2>How the field is made</h2><p>${c.direct?.length || 0} nations go straight in by world ranking; ${quals.length} more come from the spring qualifiers.</p>
@@ -554,6 +583,29 @@ function compFormat(c) {
       ${f.pools ? `<label class="field">Finals host<select id="fm-finals">${nationOpts(c.finalsHost, c.entrants)}</select></label>` : `<label class="field">Host nation<select id="fm-host"><option value="">No host (neutral)</option>${nationOpts(c.host, all)}</select></label><label class="field">Host city<input id="fm-city" value="${esc(c.city || '')}"></label>`}
     </div>
     <div class="row" style="margin-top:14px"><button class="btn primary" data-act="save-format" data-comp="${c.id}">Save format</button></div></section>`;
+}
+
+// ---------- Confederation Cups ----------
+function cupCard(c) {
+  const sib = L.competitions.filter(x => x.type === 'confedcup' && x.year === c.year && x.confed === c.confed).sort((a, b) => a.division - b.division);
+  return `<section class="card"><h2>Promotion &amp; relegation</h2><p>${esc(divName(c))} of ${c.divisions}: ${cupText(c)}.</p>
+    ${c.status === 'done' ? `<h3>${c.division === 0 ? 'To the Challenger Cup' : 'Promoted'}</h3><div class="road-picks">${c.qualified.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>${c.down ? `<h3 style="margin-top:12px">Relegated</h3><div class="road-picks">${c.placements.slice(-c.down).map(code => `<a class="qchip" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>` : ''}` : '<p class="muted">Decided when the round robin ends.</p>'}
+    <p class="small muted" style="margin-top:12px">If a nation joins or leaves (promoted to or relegated from the Nations League, or newly admitted), extra moves keep every division the same size. <a href="#confed-${c.confed}">All ${esc(L.confeds.find(x => x.id === c.confed)?.short || '')} divisions →</a></p></section>
+    <section class="card"><h2>${c.year} divisions</h2><div class="road-rows">${sib.map(x => `<div class="road-row"><span class="road-cf">${eventBadge(x)}<small>${x.entrants.length} nations</small></span><span class="road-picks">${x.entrants.map(code => `<a class="qchip" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</span><a class="small" href="#c-${x.id}">${x.status === 'done' ? 'Final table' : 'Open'} →</a></div>`).join('')}</div></section>`;
+}
+
+/** A confederation's Confederation Cup divisions: this season's, or next season's once it's over. */
+function cupDivisionsCard(cfId) {
+  const y = L.year;
+  const comps = L.competitions.filter(x => x.type === 'confedcup' && x.year === y && x.confed === cfId).sort((a, b) => a.division - b.division);
+  const divs = L.cups?.[cfId]?.divs || [];
+  const moves = L.cups?.[cfId]?.moves || {};
+  if (!comps.length && !divs.length) return '';
+  const tag = code => ({ up: '▲', down: '▼', fromNL: '▼ NL', new: 'new' }[moves[code]] || '');
+  const rows = comps.length ? comps.map(c => ({ name: divName(c), codes: c.status === 'done' ? c.placements : c.entrants, c })) : divs.map((d, i) => ({ name: `Division ${divLetter(i)}`, codes: d, c: null }));
+  return `<section class="card"><h2>${esc(L.confeds.find(c => c.id === cfId)?.short || '')} Confederation Cup</h2>
+    <p class="small muted">Every member outside the Nations League plays one round robin a year in its division, hosted by its top-ranked nation. Top ${L.settings.cupToCC} of Division A → Challenger Cup; ${L.settings.cupUp} up and ${L.settings.cupDown} down between divisions. <a href="#office">Change →</a></p>
+    <div class="road-rows">${rows.map(r => `<div class="road-row"><span class="road-cf"><b>${esc(r.name)}</b><small>${r.codes.length}</small></span><span class="road-picks">${r.codes.map(code => `<a class="qchip ${r.c?.qualified?.includes(code) ? 'in' : ''}" href="#nation-${code}" title="${esc(N(code).name)}">${flag(code, 20)}${esc(code)}${tag(code) && !comps.some(c => c.status !== 'scheduled') ? ` <small class="${moves[code] === 'up' ? 'good' : moves[code] === 'new' ? 'muted' : 'bad'}">${tag(code)}</small>` : ''}</a>`).join('')}</span>${r.c ? `<a class="small" href="#c-${r.c.id}">${r.c.status === 'done' ? 'Final table' : r.c.status === 'active' ? 'Live' : dayLabel(r.c.year, r.c.start, { weekday: false })} →</a>` : '<span></span>'}</div>`).join('')}</div></section>`;
 }
 
 // ---------- bracket builder ----------
@@ -849,7 +901,8 @@ export function confed(id) {
     <section class="card"><h2>${esc(cf.short)} Championship</h2>
       <p class="small"><b>Next field:</b> ${qualPlanText(confedQualPlan(L, id, mem.length))}. <a href="#office">Change →</a></p>
       ${champs.length ? `<ul class="news">${champs.map(c => `<li><span class="when">${c.year}</span><span>${c.status === 'done' ? `🏆 ${team(c.placements[0])} <span class="muted small">beat ${esc(N(c.placements[1]).name)} · ${esc(c.city)}</span>` : `<a href="#c-${c.id}">${esc(c.name)}</a> ${statusBadge(c)}`}</span></li>`).join('')}</ul>` : '<p class="muted">No championships yet.</p>'}</section>
-  </div>`;
+  </div>
+  ${cupDivisionsCard(id)}`;
 }
 
 // ======================= HONOURS =======================
@@ -902,7 +955,7 @@ export function office() {
   const majors = majorKeys(L.year, 16);
   const allNations = Object.values(L.nations).sort((a, b) => a.name.localeCompare(b.name));
   const dateOf = d => new Date(Date.UTC(L.year, 0, d)).toISOString().slice(5, 10);
-  const WINDOW_NAMES = { ccqual: 'Challenger Cup qualifiers', confedqualSameYear: 'Spring championship qualifiers (first edition / rule changes)', confed: 'Confederation championships', confedqual: 'Qualifiers for next year’s championships' };
+  const WINDOW_NAMES = { confedcup: 'Confederation Cups (every division)', confedqualSameYear: 'Spring championship qualifiers (first edition / rule changes)', confed: 'Confederation championships', confedqual: 'Qualifiers for next year’s championships' };
   return `
   <div class="page-head"><h1>Federation Office</h1><span class="sub">Congress decisions apply to events not yet drawn</span></div>
   <section class="card"><h2>Confederations &amp; qualification places</h2>
@@ -954,6 +1007,17 @@ export function office() {
     <label class="field" style="margin-left:28px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons (their ceiling follows how they played that year)</label>
     <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="8" max="16" step="4" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
+  </section>
+  <section class="card"><h2>Confederation Cups</h2>
+    <p class="small muted">Every nation outside the Nations League plays in its confederation's Confederation Cup each spring, in divisions (A, B, C…) with promotion and relegation. The top of each Division A go to the Challenger Cup; a nation relegated from the Nations League returns to Division A. Changes rebuild this season's divisions if none has started, otherwise they start next season.</p>
+    <div class="row"><label class="field">Nations per division (about)<input type="number" id="cup-size" min="3" max="10" value="${s.cupDivSize}" style="width:5em"></label>
+      <label class="field">Promoted each year<input type="number" id="cup-up" min="0" max="4" value="${s.cupUp}" style="width:5em"></label>
+      <label class="field">Relegated each year<input type="number" id="cup-down" min="0" max="4" value="${s.cupDown}" style="width:5em"></label>
+      <label class="field">Division A → Challenger Cup<input type="number" id="cup-cc" min="1" max="4" value="${s.cupToCC}" style="width:5em"></label></div>
+    <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Confederation</th><th class="num">Nations</th><th>Divisions</th></tr></thead><tbody>
+    ${L.confeds.map(c => { const n = (L.cups?.[c.id]?.divs || []).flat().length; return `<tr class="clickable" data-href="#confed-${c.id}"><td>${confBadge(c.id, { link: false })}</td><td class="num">${n}</td><td class="small">${divisionSizes(L, n).map((k, i) => `${divLetter(i)}: ${k}`).join(' · ') || '—'}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-cups">Save Confederation Cup rules</button></div>
   </section>
   <section class="card"><h2>Host selection</h2>
     <p class="small muted">Pick the host nation and city for any upcoming World Cup or Olympics. Left on “Award automatically”, a host is chosen a year ahead (not from the last host's confederation). Hosts qualify automatically. A tournament that has started can't change host.</p>
