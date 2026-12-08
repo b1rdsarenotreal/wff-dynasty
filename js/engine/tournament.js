@@ -1,8 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208120555';
-import { applyForm, revertForm } from './form.js?v=20261208120555';
-import { shuffle } from './rng.js?v=20261208120555';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208121110';
+import { applyForm, revertForm } from './form.js?v=20261208121110';
+import { shuffle } from './rng.js?v=20261208121110';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -234,6 +234,10 @@ export function setFormat(league, comp, patch) {
     f.custom = true; // keep this shape if the field is rebuilt
   }
   comp.format = f;
+  if (comp.type === 'confedcup') {
+    comp.downPerGroup = f.groups > 1; // two groups: only each group's last-placed nation goes down
+    if (comp.downPerGroup && comp.down > 1) comp.down = 1;
+  }
   if (patch.start != null) comp.start = Math.max(1, Math.min(360, Math.round(+patch.start)));
   if (patch.host !== undefined) comp.host = patch.host || null;
   if (patch.city) comp.city = patch.city;
@@ -744,9 +748,10 @@ function computePlacements(league, comp) {
 /** Who a Confederation Cup division sends down: the bottom of each group (two-group
  *  divisions) or the bottom of the table. Live while the division is being played. */
 export function cupRelegated(league, comp) {
-  const down = comp.down || 0;
-  if (!down) return [];
-  if (comp.downPerGroup) return comp.groups.flatMap((_, gi) => groupStandings(league, comp, gi).slice(-down).map(r => r.code));
+  if (!comp.down) return [];
+  const twoGroups = comp.downPerGroup || comp.groups.length > 1;
+  const down = twoGroups ? 1 : comp.down; // two groups: only the last-placed nation in each
+  if (twoGroups) return comp.groups.flatMap((_, gi) => groupStandings(league, comp, gi).slice(-down).map(r => r.code));
   if (comp.placements?.length) return comp.placements.slice(-down);
   return comp.groups.length ? groupStandings(league, comp, 0).slice(-down).map(r => r.code) : [];
 }

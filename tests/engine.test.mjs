@@ -707,3 +707,16 @@ console.log('OK');
   if (A.down && A.division < A.divisions - 1) for (const x of rel) if (!lg.nationsLeagueCore.includes(x)) assert.ok(!lg.cups.PA.divs[A.division].includes(x) || lg.cups.PA.moves[x] === 'fromNL', `${x} relegated`);
   console.log('two-group divisions OK', big.map(c => c.entrants.length));
 }
+
+// A division switched to two groups on its Format tab also relegates only each group's last.
+{
+  const T = await import('../js/engine/tournament.js');
+  const lg = createLeague(799);
+  const c = yearCompetitions(lg).find(x => x.type === 'confedcup' && x.division === 0 && x.divisions > 1 && x.entrants.length >= 6);
+  c.down = 2;
+  T.setFormat(lg, c, { groups: 2, koSize: 2 });
+  assert.ok(c.downPerGroup && c.down === 1);
+  for (let g = 0; g < 400 && c.status !== 'done'; g++) simulate(lg, 'day', c.id);
+  assert.equal(c.relegated.length, 2);
+  console.log('format-tab two-group division OK');
+}

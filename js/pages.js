@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261208120555';
-import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208120555';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208120555';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208120555';
+} from './engine/league.js?v=20261208121110';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208121110';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208121110';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208121110';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261208120555';
+} from './engine/records.js?v=20261208121110';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261208120555';
+} from './ui.js?v=20261208121110';
 
 let L, S;
 export function bindViews(league, state) {
@@ -432,8 +432,8 @@ function standingsTable(c, gi, { cut = 0 } = {}) {
   const cup = c.type === 'confedcup';
   const releg = c.type === 'nationsleague' ? t.length : 0;
   if (cup) {
-    const down = c.down || 0;
     const two = c.groups.length > 1;
+    const down = c.down ? (two ? 1 : c.down) : 0; // two groups: only each group's last-placed nation goes down
     const adv = two ? c.format.koSize / c.groups.length : c.places; // two groups: top of each into the knockout
     return `<div class="table-wrap"><table class="std"><thead><tr><th>Pos.</th><th>Nation</th><th class="num">P</th><th class="num">W</th><th class="num">L</th><th class="num">PCT</th><th class="num">RF</th><th class="num">RA</th><th class="num">RD</th><th>Last 5</th></tr></thead><tbody>
     ${t.map((r, i) => { const up = i < adv, dn = down && i >= t.length - down; if (two) return `<tr class="${up ? 'q promo' : ''} ${i + 1 === adv ? 'cutline' : ''} ${dn ? 'releg' : ''}"><td class="pos">${r.pos}</td><td>${team(r.code)}${up ? ' <span class="badge promo">Knockout</span>' : dn ? ' <span class="badge releg">Relegation</span>' : ''}</td><td class="num">${r.gp}</td><td class="num b">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.pct.toFixed(3).replace(/^0/, '')}</td><td class="num">${r.rf}</td><td class="num">${r.ra}</td><td class="num">${r.rd > 0 ? '+' : ''}${r.rd}</td><td>${groupForm(c, gi, r.code)}</td></tr>`; return `<tr class="${up ? 'q promo' : ''} ${i + 1 === c.places ? 'cutline' : ''} ${dn ? 'releg' : ''}"><td class="pos">${r.pos}</td><td>${team(r.code)}${up ? ` <span class="badge promo">${c.division === 0 ? 'Challenger Cup' : 'Promotion'}</span>` : dn ? ' <span class="badge releg">Relegation</span>' : ''}</td><td class="num">${r.gp}</td><td class="num b">${r.w}</td><td class="num">${r.l}</td><td class="num">${r.pct.toFixed(3).replace(/^0/, '')}</td><td class="num">${r.rf}</td><td class="num">${r.ra}</td><td class="num">${r.rd > 0 ? '+' : ''}${r.rd}</td><td>${groupForm(c, gi, r.code)}</td></tr>`; }).join('')}

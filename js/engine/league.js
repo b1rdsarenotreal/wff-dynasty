@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208120555';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208120555';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208120555';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208120555';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208120555';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208121110';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208121110';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208121110';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208121110';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208121110';
 
 export const SAVE_VERSION = 2;
 
@@ -727,7 +727,12 @@ export function migrateLeague(league) {
     refreshConfedQuals(league, league.confeds.filter(cf => !league.competitions.some(c => c.id === `${league.year}-CF-${cf.id}`)).map(cf => cf.id));
   }
   // Two-group divisions relegate only the last-placed nation in each group.
-  for (const c of league.competitions) if (c.type === 'confedcup' && c.downPerGroup && c.status !== 'done' && c.down > 1) c.down = 1;
+  // (Also divisions switched to two groups on their Format tab.)
+  for (const c of league.competitions) {
+    if (c.type !== 'confedcup' || c.status === 'done' || !(c.downPerGroup || c.format.groups > 1)) continue;
+    c.downPerGroup = true;
+    if (c.down > 1) c.down = 1;
+  }
   // Divisions of 8 or more now play two groups and a knockout: rebuild this season's if unstarted.
   if (!league.cupTwoGroups) {
     league.cupTwoGroups = true;
