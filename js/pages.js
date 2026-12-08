@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207211635';
-import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261207211635';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore } from './engine/tournament.js?v=20261207211635';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207211635';
+} from './engine/league.js?v=20261207212159';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261207212159';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261207212159';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207212159';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207211635';
+} from './engine/records.js?v=20261207212159';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207211635';
+} from './ui.js?v=20261207212159';
 
 let L, S;
 export function bindViews(league, state) {
@@ -616,7 +616,7 @@ function compFormat(c) {
 function playoffCard(c) {
   const g = c.format.groups;
   const pp = playoffPlan(c.places, g);
-  const rule = `${pp.rows ? `${['', 'Every group winner', 'The top 2 in every group', 'The top 3 in every group'][pp.rows] || `The top ${pp.rows} in every group`} qualif${pp.rows === 1 ? 'ies' : 'y'} (${pp.direct} place${pp.direct === 1 ? '' : 's'}).` : ''} ${pp.left ? `The last ${pp.left === 1 ? 'place goes' : `${pp.left} places go`} to best-of-three playoff series between the next ${pp.size} nations, ranked by their group record${pp.size > 2 ? ` (1 v ${pp.size}, 2 v ${pp.size - 1}…)` : ''}. Games 1 and 2 are a doubleheader at the higher seed's home; game 3, if needed, is the next day.` : 'No playoffs are needed: the places divide evenly between the groups.'}`;
+  const rule = `${pp.rows ? `${['', 'Every group winner', 'The top 2 in every group', 'The top 3 in every group'][pp.rows] || `The top ${pp.rows} in every group`} qualif${pp.rows === 1 ? 'ies' : 'y'} (${pp.direct} place${pp.direct === 1 ? '' : 's'}).` : ''} ${pp.left ? `The last ${pp.left === 1 ? 'place goes' : `${pp.left} places go`} to best-of-three playoff series between the next ${pp.size} nations, ranked by their group record${pp.size > 2 ? ` (1 v ${pp.size}, 2 v ${pp.size - 1}…)` : ''}. They start ${PLAYOFF_TRAVEL_DAYS} clear days after the group stage, so teams can travel. Games 1 and 2 are a doubleheader at the higher seed's home; game 3, if needed, is the next day.` : 'No playoffs are needed: the places divide evenly between the groups.'}`;
   if (!c.playoff) return `<section class="card"><h2>Playoffs</h2><p>${rule}</p><p class="muted">The playoff series are set once the group stage ends.</p></section>`;
   const chip = code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`;
   const ties = c.playoff.ties.map((t, i) => {
@@ -1042,7 +1042,7 @@ export function office() {
     </tbody></table></div>
     <ul class="small muted explain">
       <li><b>Groups only:</b> qualifiers play in groups of about four, each group at the home of its top-ranked nation. Group winners qualify, then the best runners-up if more places are left.</li>
-      <li><b>Groups, then playoffs:</b> groups at their top-ranked nations' homes. Whole rows of group finishers qualify (every group winner, then every runner-up…) as far as the places go; the places left over are decided by best-of-three playoff series between twice as many of the next-best nations (ranked by record, 1 v 8, 2 v 7…, kept apart from their own group). Games 1 and 2 are a doubleheader at the higher seed's home, with game 3 the next day if needed.</li>
+      <li><b>Groups, then playoffs:</b> groups at their top-ranked nations' homes. Whole rows of group finishers qualify (every group winner, then every runner-up…) as far as the places go; the places left over are decided by best-of-three playoff series between twice as many of the next-best nations (ranked by record, 1 v 8, 2 v 7…, kept apart from their own group). After the group stage there are ${PLAYOFF_TRAVEL_DAYS} clear days to travel; then games 1 and 2 are a doubleheader at the higher seed's home, with game 3 the next day if needed.</li>
       <li><b>Groups + playoff:</b> one host for the whole event. After the groups, the top nations play a knockout and its winners take the places (needs 1, 2, 4 or 8 places; otherwise it falls back to groups only).</li>
     </ul>
     <div class="row"><button class="btn primary" data-act="save-confedqual">Save qualifying rules</button></div>

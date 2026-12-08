@@ -1,8 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207211635';
-import { applyForm, revertForm } from './form.js?v=20261207211635';
-import { shuffle } from './rng.js?v=20261207211635';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207212159';
+import { applyForm, revertForm } from './form.js?v=20261207212159';
+import { shuffle } from './rng.js?v=20261207212159';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -786,6 +786,7 @@ function progress(league, comp) {
  * from `groups` groups: whole rows of group finishers qualify (winners, then runners-up…);
  * the places left over go to playoffs between twice as many of the next-best nations.
  */
+export const PLAYOFF_TRAVEL_DAYS = 5;
 export function playoffPlan(places, groups) {
   const rows = groups ? Math.floor(places / groups) : 0;
   const left = places - rows * groups;
@@ -820,7 +821,7 @@ function startPlayoff(league, comp) {
     }
   }
   const lastDay = comp.matches.reduce((mx, m) => Math.max(mx, m.day), comp.start);
-  const day = lastDay + 2;
+  const day = lastDay + PLAYOFF_TRAVEL_DAYS + 1; // clear days to travel to the higher seeds' homes
   comp.playoff = { direct, day, ties: [] };
   comp.seedTags = {};
   pairs.forEach(([hi, lo], ti) => {

@@ -623,6 +623,8 @@ console.log('OK');
     const games = t.games.map(id => q.matches.find(m => m.id === id));
     assert.ok(games.length === 2 || games.length === 3);
     assert.equal(games[0].day, games[1].day, 'games 1 and 2 are a doubleheader');
+    const lastGroup = Math.max(...q.matches.filter(m => !m.series).map(m => m.day));
+    assert.equal(games[0].day, lastGroup + 6, 'five clear days to travel after the groups');
     if (games[2]) assert.equal(games[2].day, games[0].day + 1, 'game 3 the next day');
     assert.ok(games.every(m => m.venue.code === t.hi), 'at the higher seed');
     const w = T.seriesScore(q, t);

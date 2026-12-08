@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207211635';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207211635';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207211635';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261207211635';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207211635';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207212159';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207212159';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207212159';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261207212159';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207212159';
 
 export const SAVE_VERSION = 2;
 
@@ -320,7 +320,8 @@ export function buildConfedChampionship(league, cf, y, table = rankingTable(leag
     const plan = confedQualPlan(league, cf.id, members.length);
     size = plan.size;
     const start = Math.max(windowStarts(league, y, 'confedqualSameYear', league.confeds.map(c => c.id))[cf.id], fromDay);
-    const q = plan.places && start <= champStart - QUAL_LEAD ? buildConfedQual(league, cf, y, table, { sameYear: true, start }) : null;
+    const lead = QUAL_LEAD + (plan.format === 'playoffs' ? 8 : 0); // playoffs add a travel break and up to 2 days
+    const q = plan.places && start <= champStart - lead ? buildConfedQual(league, cf, y, table, { sameYear: true, start }) : null;
     if (q) {
       out.push(q);
       entrants = q.direct.slice();
