@@ -223,6 +223,9 @@ export const DEFAULT_SETTINGS = {
   // Qualification slots (host gets an extra automatic slot; leftovers go to best-ranked wildcards)
   worldCupSlots: { PA: 5, EU: 4, AO: 4, AF: 1 },
   olympicSlots: { PA: 2, EU: 1, AO: 2, AF: 1 }, // + host + 1 Last-Chance Qualifier place
+  // Nations each confederation sends to the Last-Chance Qualifier (best not yet qualified at its championship).
+  lcqWorldCup: { PA: 2, EU: 2, AO: 2, AF: 2 },
+  lcqOlympic: { PA: 2, EU: 2, AO: 2, AF: 2 },
   // Ranking formula (Elo-style, like FIFA SUM / FIVB)
   rankingDivisor: 600,
   noLossInKnockouts: true, // FIFA rule: KO losers in final tournaments don't lose points

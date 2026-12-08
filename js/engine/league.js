@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS } from './data.js?v=20261207160738';
-import { normal, pick, shuffle } from './rng.js?v=20261207160738';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207160738';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207160738';
-import { simulateGame } from './sim.js?v=20261207160738';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS } from './data.js?v=20261207180809';
+import { normal, pick, shuffle } from './rng.js?v=20261207180809';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207180809';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207180809';
+import { simulateGame } from './sim.js?v=20261207180809';
 
 export const SAVE_VERSION = 2;
 
@@ -183,14 +183,8 @@ export function generateYear(league) {
     for (const cf of league.confeds) comps.push(...buildConfedChampionship(league, cf, y, table, target));
     // Last-Chance Qualifier for the places not given to a confederation.
     if (target) {
-      const places = lcqPlaces(league, target);
-      if (places > 0) {
-        comps.push(makeCompetition({
-          id: `${y}-LCQ`, type: 'lcq', name: `${y} Last-Chance Qualifier · ${target.startsWith('WC') ? 'World Cup' : 'Olympics'} ${y + 1}`,
-          short: 'Last-Chance Qualifier', year: y, start: QUAL_DAYS.lcq, entrants: [], lazy: 'lcq', places, qualifiesFor: target,
-          format: { groups: 2, koSize: places >= 2 ? 4 : 4, thirdPlace: false },
-        }));
-      }
+      const lcq = buildLcq(league, y, target);
+      if (lcq) comps.push(lcq);
     }
   } else {
     // Qualifiers for next year's confederation championships.
@@ -327,6 +321,50 @@ export function refreshConfedQuals(league) {
   return n;
 }
 
+/** How many nations each confederation sends to the Last-Chance Qualifier for a World Cup / Olympics. */
+export function lcqEntries(league, key) {
+  const src = (key.startsWith('WC') ? league.settings.lcqWorldCup : league.settings.lcqOlympic) || {};
+  const out = {};
+  for (const cf of league.confeds) out[cf.id] = Math.max(0, +(src[cf.id] ?? 2) || 0);
+  return out;
+}
+
+/** Field size and format of a Last-Chance Qualifier. */
+export function lcqPlan(league, key) {
+  const places = lcqPlaces(league, key);
+  const per = lcqEntries(league, key);
+  const size = Math.max(places + 1, 4, Object.values(per).reduce((a, b) => a + b, 0));
+  const format = size <= 5 ? { groups: 1, koSize: 0, thirdPlace: false }
+    : size <= 12 ? { groups: 2, koSize: 4, thirdPlace: places >= 3 }
+    : { groups: 4, koSize: 8, thirdPlace: places >= 3 };
+  return { places, per, size, format };
+}
+
+function buildLcq(league, y, target) {
+  const plan = lcqPlan(league, target);
+  if (!plan.places) return null;
+  const lcq = makeCompetition({
+    id: `${y}-LCQ`, type: 'lcq', name: `${y} Last-Chance Qualifier · ${target.startsWith('WC') ? 'World Cup' : 'Olympics'} ${y + 1}`,
+    short: 'Last-Chance Qualifier', year: y, start: QUAL_DAYS.lcq, entrants: [], lazy: 'lcq', places: plan.places, qualifiesFor: target,
+    format: plan.format,
+  });
+  lcq.fieldSize = plan.size;
+  return lcq;
+}
+
+/** Apply changed qualification places / LCQ entries to this year's Last-Chance Qualifier if it hasn't been drawn. */
+export function refreshLcq(league) {
+  const y = league.year;
+  if (!isConfedYear(y)) return false;
+  const target = majorKey(y + 1);
+  const old = league.competitions.find(c => c.id === `${y}-LCQ`);
+  if (old && (old.status !== 'scheduled' || old.matches.length || old.draw?.revealed)) return false;
+  if (old) league.competitions.splice(league.competitions.indexOf(old), 1);
+  const lcq = buildLcq(league, y, target);
+  if (lcq) league.competitions.push(lcq);
+  return true;
+}
+
 /** World Cup / Olympic places not handed to a confederation or the host. */
 export function lcqPlaces(league, key) {
   const isWC = key.startsWith('WC');
@@ -413,17 +451,19 @@ export function resolveEntrants(league, comp) {
     const key = comp.qualifiesFor;
     const host = league.hosts[key];
     const { qualified } = confedQualifiers(league, key, host);
+    const per = lcqEntries(league, key);
+    const size = comp.fieldSize || Math.max(4, Object.values(per).reduce((a, b) => a + b, 0));
     const ent = [];
     for (const cf of league.confeds) {
       const champ = league.competitions.find(c => c.type === 'confed' && c.confed === cf.id && c.year === y && c.status === 'done');
       const order = champ ? champ.placements : rankingTable(league, cf.id).map(x => x.code);
-      order.filter(c => !qualified.includes(c)).slice(0, 2).forEach(c => ent.push(c));
+      order.filter(c => !qualified.includes(c)).slice(0, per[cf.id]).forEach(c => ent.push(c));
     }
     for (const n of rankingTable(league)) {
-      if (ent.length >= 8) break;
+      if (ent.length >= size) break;
       if (!ent.includes(n.code) && !qualified.includes(n.code)) ent.push(n.code);
     }
-    comp.entrants = ent.slice(0, 8);
+    comp.entrants = ent.slice(0, size);
     const top = comp.entrants.slice().sort((a, b) => league.nations[b].points - league.nations[a].points);
     comp.host = top[0];
     comp.city = league.nations[top[0]].city;

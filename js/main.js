@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
-  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear,
-} from './engine/league.js?v=20261207160738';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207160738';
-import { manualResult } from './engine/sim.js?v=20261207160738';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207160738';
-import { playedGames, teamView } from './engine/records.js?v=20261207160738';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207160738';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207160738';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207160738';
-import * as P from './pages.js?v=20261207160738';
+  dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq,
+} from './engine/league.js?v=20261207180809';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat } from './engine/tournament.js?v=20261207180809';
+import { manualResult } from './engine/sim.js?v=20261207180809';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207180809';
+import { playedGames, teamView } from './engine/records.js?v=20261207180809';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207180809';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207180809';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207180809';
+import * as P from './pages.js?v=20261207180809';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -455,8 +455,9 @@ const actions = {
       const c = L.confeds.find(x => x.id === i.dataset.cf);
       if (c && i.value.trim()) c[i.dataset.field] = i.value.trim();
     });
-    document.querySelectorAll('[data-slot]').forEach(i => (L.settings[i.dataset.slot][i.dataset.cfid] = Math.max(0, +i.value || 0)));
-    toast('Saved.');
+    document.querySelectorAll('[data-slot]').forEach(i => ((L.settings[i.dataset.slot] ||= {})[i.dataset.cfid] = Math.max(0, +i.value || 0)));
+    const lcq = refreshLcq(L);
+    toast(lcq ? `Saved. The ${L.year} Last-Chance Qualifier was updated.` : 'Saved. Changes apply to the next Last-Chance Qualifier.');
     commit();
   },
   'save-formula'() {

@@ -1,19 +1,19 @@
 // Page views for the federation. Each returns an HTML string for #app.
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
-  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan,
-} from './engine/league.js?v=20261207160738';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207160738';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS } from './engine/tournament.js?v=20261207160738';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207160738';
+  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan,
+} from './engine/league.js?v=20261207180809';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207180809';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS } from './engine/tournament.js?v=20261207180809';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207180809';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207160738';
+} from './engine/records.js?v=20261207180809';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207160738';
+} from './ui.js?v=20261207180809';
 
 let L, S;
 export function bindViews(league, state) {
@@ -403,7 +403,7 @@ function compQual(c) {
   if (c.places && c.type !== 'confed') {
     const tgt = qualTarget(c);
     return `<section class="card"><h2>${c.places} place${c.places === 1 ? '' : 's'} in the ${esc(tgt)}</h2>
-      <p>${c.type === 'lcq' ? `The best nations not yet qualified from each confederation championship play for the last ${c.places === 1 ? 'place' : `${c.places} places`}: group winners meet in the knockout${c.places === 1 ? ' and the winner qualifies' : ', and the finalists qualify'}.` : c.format.koSize ? `Group winners meet in a final; the winner qualifies.` : `Group winners${c.places > c.format.groups ? ', then the best runners-up,' : ''} qualify.`}</p>
+      <p>${c.type === 'lcq' ? `The best nations not yet qualified from each confederation championship (${Object.entries(lcqPlan(L, c.qualifiesFor).per).filter(([, v]) => v).map(([k, v]) => `${v} from ${esc(L.confeds.find(x => x.id === k)?.short || k)}`).join(', ')}) play for the last ${c.places === 1 ? 'place' : `${c.places} places`}${c.format.koSize ? `: the top of each group go into the knockout${c.places === 1 ? ' and the winner qualifies' : c.places === 2 ? ', and the finalists qualify' : ''}` : ': the top of the group qualifies'}.` : c.format.koSize ? `Group winners meet in a final; the winner qualifies.` : `Group winners${c.places > c.format.groups ? ', then the best runners-up,' : ''} qualify.`}</p>
       ${c.status === 'done' ? `<h3>Qualified</h3><div class="flag-grid">${c.qualified.map(code => `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>#${worldRank(code)}</small></a>`).join('')}</div>` : '<p class="muted">Decided when this event ends.</p>'}
       ${c.direct?.length && c.type !== 'challenger' ? `<h3 style="margin-top:16px">Already in by ranking (${c.direct.length})</h3><div class="road-picks">${c.direct.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>` : ''}</section>`;
   }
@@ -829,16 +829,19 @@ export function office() {
   return `
   <div class="page-head"><h1>Federation Office</h1><span class="sub">Congress decisions apply to events not yet drawn</span></div>
   <section class="card"><h2>Confederations &amp; qualification places</h2>
-    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Short</th><th class="num">Members</th><th class="num">World Cup</th><th class="num">Olympics</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Short</th><th class="num">Members</th><th class="num">World Cup</th><th class="num">Olympics</th><th class="num" title="Nations sent to the Last-Chance Qualifier">LCQ · WC</th><th class="num" title="Nations sent to the Last-Chance Qualifier">LCQ · OG</th><th></th></tr></thead><tbody>
     ${L.confeds.map(c => `<tr><td>${confBadge(c.id, { link: false })}</td>
       <td><input data-cf="${c.id}" data-field="name" value="${esc(c.name)}" style="width:100%;min-width:220px"></td>
       <td><input data-cf="${c.id}" data-field="short" value="${esc(c.short)}" style="width:6em"></td>
       <td class="num">${nationsInConfed(L, c.id).length}</td>
       <td class="num"><input type="number" min="0" data-slot="worldCupSlots" data-cfid="${c.id}" value="${s.worldCupSlots[c.id] || 0}" style="width:4em"></td>
       <td class="num"><input type="number" min="0" data-slot="olympicSlots" data-cfid="${c.id}" value="${s.olympicSlots[c.id] || 0}" style="width:4em"></td>
+      <td class="num"><input type="number" min="0" data-slot="lcqWorldCup" data-cfid="${c.id}" value="${s.lcqWorldCup?.[c.id] ?? 2}" style="width:4em"></td>
+      <td class="num"><input type="number" min="0" data-slot="lcqOlympic" data-cfid="${c.id}" value="${s.lcqOlympic?.[c.id] ?? 2}" style="width:4em"></td>
       <td><button class="btn sm danger" data-act="remove-confed" data-id="${c.id}">Dissolve</button></td></tr>`).join('')}
     </tbody></table></div>
-    <p class="small muted">World Cup: ${s.worldCupSize} nations = host + ${slotTotal(s.worldCupSlots)} confederation places + ${Math.max(0, s.worldCupSize - 1 - slotTotal(s.worldCupSlots))} ranking wildcard(s). Olympics: ${s.olympicsSize} = host + ${slotTotal(s.olympicSlots)} + ${Math.max(0, s.olympicsSize - 1 - slotTotal(s.olympicSlots))}.</p>
+    <p class="small muted">World Cup: ${s.worldCupSize} nations = host + ${slotTotal(s.worldCupSlots)} confederation places + ${Math.max(0, s.worldCupSize - 1 - slotTotal(s.worldCupSlots))} Last-Chance place(s). Olympics: ${s.olympicsSize} = host + ${slotTotal(s.olympicSlots)} + ${Math.max(0, s.olympicsSize - 1 - slotTotal(s.olympicSlots))} Last-Chance.</p>
+    <p class="small muted">The leftover places go to the <b>Last-Chance Qualifier</b>, held each autumn after the confederation championships. The <b>LCQ</b> columns set how many nations each confederation sends: its best finishers at the championship that haven't already qualified. ${['WC', 'OG'].map(k => { const pl = lcqPlan(L, k + '2000'); return `${k === 'WC' ? 'World Cup' : 'Olympics'}: ${pl.places ? `${pl.size} nations play for ${pl.places} place${pl.places === 1 ? '' : 's'} (${pl.format.groups === 1 ? 'one group' : `${pl.format.groups} groups then a ${pl.format.koSize}-nation knockout`})` : 'no LCQ (every place is handed out)'}`; }).join('. ')}.${Object.values(lcqPlan(L, 'WC2000').per).reduce((a, b) => a + b, 0) < 4 ? ' Fields under 4 are topped up from the world ranking.' : ''}</p>
     <div class="row"><button class="btn primary" data-act="save-settings">Save</button></div>
     <h3 style="margin-top:18px">Found a confederation</h3>
     <div class="row"><input id="cf-id" placeholder="ID (e.g. SA)" style="width:8em"><input id="cf-name" placeholder="South American Fastpitch Confederation" style="min-width:280px"><input id="cf-short" placeholder="Short (SAFC)" style="width:9em"><button class="btn" data-act="add-confed">Found</button></div>

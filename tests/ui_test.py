@@ -40,6 +40,10 @@ with sync_playwright() as p:
     go(pg, "c-2021-CF-AF"); pg.click(".tabs >> text=Qualification")
     assert "How the field is made" in pg.inner_text("#app"), "championship shows its field route"
     shot(pg, "01b-confed-field")
+    go(pg, "office"); pg.fill('[data-slot="lcqWorldCup"][data-cfid="PA"]', "3")
+    pg.click("[data-act=save-settings]"); pg.wait_for_selector(".toast >> text=Last-Chance Qualifier was updated")
+    assert "9 nations play for" in pg.inner_text("#app"), "LCQ field size shown"
+    shot(pg, "01c-office-lcq")
     # Draw ceremony for the first event (a spring Challenger Cup qualifier)
     go(pg, "c-2021-CCQ-PA"); pg.click(".tabs >> text=Draw")
     pg.wait_for_selector(".pots")

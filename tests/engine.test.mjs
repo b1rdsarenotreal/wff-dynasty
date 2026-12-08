@@ -257,3 +257,22 @@ console.log('OK');
   assert.equal(findCompetition(lg2, `2021-CF-${cf.id}`).entrants.length, rankingTable(lg2, cf.id).length);
   console.log('same-year confed qualifying OK');
 }
+
+// Last-Chance Qualifier entries per confederation.
+{
+  const { refreshLcq, lcqPlan } = await import('../js/engine/league.js');
+  const lg = createLeague(779);
+  lg.settings.lcqWorldCup = { PA: 4, EU: 3, AO: 1, AF: 0 };
+  assert.ok(refreshLcq(lg));
+  const l = findCompetition(lg, '2021-LCQ');
+  assert.equal(l.fieldSize, 8);
+  assert.equal(lcqPlan(lg, 'WC2022').size, 8);
+  resolveEntrants(lg, l);
+  const by = cf => l.entrants.filter(c => lg.nations[c].confed === cf).length;
+  assert.deepEqual([by('PA'), by('EU'), by('AO'), by('AF')], [4, 3, 1, 0]);
+  lg.settings.lcqWorldCup = { PA: 1, EU: 1, AO: 1, AF: 0 };
+  l.entrantsResolved = false; refreshLcq(lg);
+  const l2 = findCompetition(lg, '2021-LCQ');
+  assert.equal(l2.fieldSize, 4); assert.equal(l2.format.groups, 1);
+  console.log('LCQ entries OK');
+}
