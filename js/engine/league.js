@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207194842';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207194842';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints } from './rankings.js?v=20261207194842';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207194842';
-import { simulateGame } from './sim.js?v=20261207194842';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207195411';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207195411';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints } from './rankings.js?v=20261207195411';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207195411';
+import { simulateGame } from './sim.js?v=20261207195411';
 
 export const SAVE_VERSION = 2;
 
@@ -340,8 +340,21 @@ export function buildConfedQual(league, cf, y, table = rankingTable(league).map(
   const members = table.filter(c => league.nations[c].confed === cf.id);
   const plan = confedQualPlan(league, cf.id, members.length);
   if (!plan.places) return null;
-  const direct = members.slice(0, plan.direct);
-  const pool = members.slice(plan.direct);
+  // Automatic places go to the best finishers at the last championship; ranking fills any gap
+  // (the first edition, or nations that have since left the confederation).
+  const target = sameYear ? y : y + 1;
+  const last = league.competitions.filter(c => c.type === 'confed' && c.confed === cf.id && c.status === 'done' && c.year < target).sort((a, b) => b.year - a.year)[0];
+  const direct = [];
+  const directBy = {};
+  if (last) for (const code of last.placements) {
+    if (direct.length >= plan.direct) break;
+    if (members.includes(code)) { direct.push(code); directBy[code] = { by: 'finish', place: last.placements.indexOf(code) + 1, year: last.year }; }
+  }
+  for (const code of members) {
+    if (direct.length >= plan.direct) break;
+    if (!direct.includes(code)) { direct.push(code); directBy[code] = { by: 'rank' }; }
+  }
+  const pool = members.filter(c => !direct.includes(c));
   const groupsOnly = plan.format === 'groups';
   const host = groupsOnly ? null : pick(league, pool.slice(0, Math.min(4, pool.length)));
   return makeCompetition({
@@ -349,6 +362,7 @@ export function buildConfedQual(league, cf, y, table = rankingTable(league).map(
     year: y, confed: cf.id, host, city: host ? league.nations[host].city : null, start, entrants: pool, direct,
     format: { groups: plan.groups, koSize: plan.koSize, thirdPlace: false, groupHosts: groupsOnly },
     places: plan.places, qualifiesFor: `${sameYear ? y : y + 1}-CF-${cf.id}`,
+    directBy, directFrom: last?.id || null,
   });
 }
 
@@ -661,6 +675,12 @@ export function migrateLeague(league) {
     league.seedsFit = true;
     for (const n of Object.values(league.nations)) fitSeed(league, n);
     refreshAllPoints(league);
+  }
+  // Automatic championship places now come from the last championship: redo this
+  // year's undrawn qualifiers that were set by ranking.
+  if (!league.cqByFinish) {
+    league.cqByFinish = true;
+    if (!isConfedYear(league.year) && league.competitions.some(c => c.type === 'confedqual' && c.year === league.year && !c.directBy)) refreshConfedQuals(league);
   }
   return league;
 }

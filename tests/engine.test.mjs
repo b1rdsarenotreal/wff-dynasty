@@ -498,3 +498,18 @@ console.log('OK');
   assert.equal(R.matchCoef(lg, 'BOT', 'USA'), 1);
   console.log('confederation weighting OK');
 }
+
+// Automatic places at a confederation championship go to the best finishers at the last one.
+{
+  const lg = createLeague(789);
+  for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  const champ = findCompetition(lg, '2021-CF-EU');
+  advanceYear(lg);
+  const q = findCompetition(lg, '2022-CQ-EU');
+  assert.ok(q, 'EU qualifiers in 2022');
+  const want = champ.placements.filter(c => lg.nations[c].confed === 'EU').slice(0, q.direct.length);
+  assert.deepEqual(q.direct, want, 'direct = top finishers of 2021');
+  assert.ok(q.direct.every(c => q.directBy[c].by === 'finish' && q.directBy[c].year === 2021));
+  assert.ok(!q.entrants.some(c => q.direct.includes(c)));
+  console.log('championship places from the last finish OK');
+}

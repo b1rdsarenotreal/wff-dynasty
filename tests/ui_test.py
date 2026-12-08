@@ -183,6 +183,9 @@ with sync_playwright() as p:
     pg.wait_for_selector(".feature >> text=2022 WFF Nations League")
     assert "World Cup 2022" in pg.inner_text("#app"), "road to the World Cup shown"
     shot(pg, "23-overview-2022", False)
+    go(pg, "c-2022-CQ-EU"); pg.click(".tabs >> text=Qualification")
+    assert "2021 EFU Championship" in pg.inner_text("#app"), "automatic places from the last championship"
+    shot(pg, "19b-cq-direct")
     # Change the World Cup format before its draw: 2 groups of 8, top 4 to semifinals
     go(pg, "c-2022-WC"); pg.click(".tabs >> text=Format")
     pg.select_option("#fm-groups", "2"); pg.select_option("#fm-ko", "4"); pg.click("text=Save format")

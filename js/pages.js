@@ -2,18 +2,18 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207194842';
-import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207194842';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207194842';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207194842';
+} from './engine/league.js?v=20261207195411';
+import { rankingTable, BONUS_WEIGHTS, confedCoef } from './engine/rankings.js?v=20261207195411';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207195411';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207195411';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207194842';
+} from './engine/records.js?v=20261207195411';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207194842';
+} from './ui.js?v=20261207195411';
 
 let L, S;
 export function bindViews(league, state) {
@@ -440,21 +440,36 @@ function compQual(c) {
     return `<section class="card"><h2>${c.places} place${c.places === 1 ? '' : 's'} in the ${esc(tgt)}</h2>
       <p>${c.type === 'lcq' ? `The best nations not yet qualified from each confederation championship (${Object.entries(lcqPlan(L, c.qualifiesFor).per).filter(([, v]) => v).map(([k, v]) => `${v} from ${esc(L.confeds.find(x => x.id === k)?.short || k)}`).join(', ')}) play for the last ${c.places === 1 ? 'place' : `${c.places} places`}${c.format.koSize ? `: the top of each group go into the knockout${c.places === 1 ? ' and the winner qualifies' : c.places === 2 ? ', and the finalists qualify' : ''}` : ': the top of the group qualifies'}.` : c.format.koSize ? `Group winners meet in a final; the winner qualifies.` : `Group winners${c.places > c.format.groups ? ', then the best runners-up,' : ''} qualify.`}</p>
       ${c.status === 'done' ? `<h3>Qualified</h3><div class="flag-grid">${c.qualified.map(code => `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>#${worldRank(code)}</small></a>`).join('')}</div>` : '<p class="muted">Decided when this event ends.</p>'}
-      ${c.direct?.length && c.type !== 'challenger' ? `<h3 style="margin-top:16px">Already in by ranking (${c.direct.length})</h3><div class="road-picks">${c.direct.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>` : ''}</section>`;
+      ${c.direct?.length && c.type === 'confedqual' && c.directBy ? `<h3 style="margin-top:16px">Already in (${c.direct.length})</h3><div class="road-rows">${directRows(c, (code, note) => `<a class="qchip in" href="#nation-${code}" title="${esc(N(code).name)}${note ? ' · ' + note : ''}">${flag(code, 20)}${esc(code)}${note ? ` <small class="muted">${esc(note.split(' ')[0])}</small>` : ''}</a>`)}</div>`
+        : c.direct?.length && c.type !== 'challenger' ? `<h3 style="margin-top:16px">Already in by ranking (${c.direct.length})</h3><div class="road-picks">${c.direct.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>` : ''}</section>`;
   }
   if (c.type === 'confed') return confedField(c) + (c.qualifiesFor ? majorQual(c) : '');
   if (c.qualifiesFor) return majorQual(c);
   return compQualRest(c);
 }
 
+/** Nations that skipped qualifying, split by how they got in: last championship finish or ranking. */
+function directRows(q, chip) {
+  const direct = q.direct || [];
+  const by = q.directBy || {};
+  const fin = direct.filter(code => by[code]?.by === 'finish');
+  const rank = direct.filter(code => by[code]?.by !== 'finish');
+  const last = q.directFrom ? findCompetition(L, q.directFrom) : null;
+  const finChip = code => chip(code, `${ordinalSuffix(by[code].place)} in ${by[code].year}`);
+  return `${fin.length ? `<div class="road-row"><span class="road-cf"><b>${last ? `<a href="#c-${last.id}">${last.year} ${esc(L.confeds.find(x => x.id === last.confed)?.short || '')} Championship</a>` : 'Last championship'}</b><small>top ${fin.length}</small></span><span class="road-picks">${fin.map(finChip).join('')}</span><span></span></div>` : ''}
+    ${rank.length ? `<div class="road-row"><span class="road-cf"><b>By ranking</b><small>${rank.length}</small></span><span class="road-picks">${rank.map(code => chip(code)).join('')}</span><span></span></div>` : ''}`;
+}
+const ordinalSuffix = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+
 function confedField(c) {
   const q = L.competitions.find(x => x.type === 'confedqual' && x.qualifiesFor === c.id);
-  const chip = code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`;
+  const chip = (code, note) => `<a class="qchip in" href="#nation-${code}" title="${esc(N(code).name)}${note ? ' · ' + note : ''}">${flag(code, 20)}${esc(code)}${note ? ` <small class="muted">${esc(note.split(' ')[0])}</small>` : ''}</a>`;
   if (!q) return `<section class="card"><h2>How the field is made</h2><p>No qualifying for this edition: the top ${c.entrants.length} nations in the ${esc(L.confeds.find(x => x.id === c.confed)?.short || '')} by world ranking go straight in.</p></section>`;
   const direct = q.direct || [];
-  return `<section class="card"><h2>How the field is made</h2><p>${direct.length} nations go straight in by world ranking; ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
-    <div class="road-rows"><div class="road-row"><span class="road-cf"><b>By ranking</b><small>${direct.length}</small></span><span class="road-picks">${direct.map(chip).join('')}</span><span></span></div>
-    <div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} place${q.places === 1 ? '' : 's'}</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(chip).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Qualifier →</a></div></div></section>`;
+  const nFin = direct.filter(code => q.directBy?.[code]?.by === 'finish').length;
+  return `<section class="card"><h2>How the field is made</h2><p>${direct.length} nations go straight in${nFin ? ` (${nFin === direct.length ? 'all' : `${nFin}`} from their finish at the last championship${nFin < direct.length ? ', the rest by world ranking' : ''})` : ' by world ranking'}; ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
+    <div class="road-rows">${directRows(q, chip)}
+    <div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} place${q.places === 1 ? '' : 's'}</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(x => chip(x)).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Qualifier →</a></div></div></section>`;
 }
 
 function majorQual(c) {
@@ -982,7 +997,7 @@ export function office() {
     <p class="small muted">To split Pan America: found the new confederation, move nations to it on each nation's Edit tab, then give it qualification places.</p>
   </section>
   <section class="card"><h2>Confederation championship qualifying</h2>
-    <p class="muted">How each confederation's championship field is made. The best-ranked members qualify automatically; everyone else plays the qualifiers the year before (even years). Changes apply to qualifiers that haven't been drawn yet.</p>
+    <p class="muted">How each confederation's championship field is made. The automatic places go to the best finishers at the last championship (members that have left, and the first edition, are filled by world ranking); everyone else plays the qualifiers the year before (even years). Changes apply to qualifiers that haven't been drawn yet.</p>
     <div class="table-wrap"><table><thead><tr><th>Confederation</th><th class="num">Members</th><th class="num">Championship size</th><th class="num">Automatic places</th><th>Qualifying format</th><th>What happens</th></tr></thead><tbody>
     ${L.confeds.map(cf => { const r = confedQualRules(L, cf.id); const n = nationsInConfed(L, cf.id).length; const plan = confedQualPlan(L, cf.id, n); return `<tr><td>${confBadge(cf.id, { link: false })} ${esc(cf.short)}</td><td class="num">${n}</td>
       <td class="num"><input type="number" min="4" max="32" step="1" data-cq="${cf.id}" data-k="size" value="${r.size}" style="width:4.5em"></td>

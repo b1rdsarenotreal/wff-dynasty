@@ -1,8 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207194842';
-import { applyForm, revertForm } from './form.js?v=20261207194842';
-import { shuffle } from './rng.js?v=20261207194842';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207195411';
+import { applyForm, revertForm } from './form.js?v=20261207195411';
+import { shuffle } from './rng.js?v=20261207195411';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -13,7 +13,7 @@ export const RELEASE_GROUPS = {
   confedcup: 'Confederation Cups',
 };
 
-export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null, places = 0, lazy = null, direct = null }) {
+export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null, places = 0, lazy = null, direct = null, directBy = null, directFrom = null }) {
   return {
     id,
     type,
@@ -40,6 +40,7 @@ export function makeCompetition({ id, type, name, short, year, confed = null, ho
     qualified: null,
     lazy, // entrants decided just before the draw ('cc' | 'lcq')
     direct, // nations that skip qualifying (stored on qualifier events)
+    ...(directBy ? { directBy, directFrom } : {}), // why each skipped qualifying
     seq: 0,
   };
 }
