@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups,
-} from './engine/league.js?v=20261207193305';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207193305';
-import { manualResult } from './engine/sim.js?v=20261207193305';
-import { refreshAllPoints } from './engine/rankings.js?v=20261207193305';
-import { playedGames, teamView } from './engine/records.js?v=20261207193305';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207193305';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207193305';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207193305';
-import * as P from './pages.js?v=20261207193305';
+} from './engine/league.js?v=20261207193816';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261207193816';
+import { manualResult } from './engine/sim.js?v=20261207193816';
+import { refreshAllPoints } from './engine/rankings.js?v=20261207193816';
+import { playedGames, teamView } from './engine/records.js?v=20261207193816';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261207193816';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261207193816';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261207193816';
+import * as P from './pages.js?v=20261207193816';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -429,7 +429,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261207193305');
+        S.world = await import('./world.js?v=20261207193816');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -565,13 +565,15 @@ const actions = {
     } catch (e) { toast(e.message, 'error'); }
   },
   'save-cups'() {
-    const n = (id, lo, hi, d) => { const v = document.getElementById(id)?.value; return Math.max(lo, Math.min(hi, Math.round(v === '' || v == null ? d : +v))); };
     const st = L.settings;
-    st.cupDivSizes = { ...(st.cupDivSizes || {}) };
-    document.querySelectorAll('[data-cupsize]').forEach(i => { if (i.value !== '') st.cupDivSizes[i.dataset.cupsize] = Math.max(3, Math.min(10, Math.round(+i.value))); });
-    st.cupUp = n('cup-up', 0, 4, 1);
-    st.cupDown = n('cup-down', 0, 4, 1);
-    st.cupToCC = n('cup-cc', 1, 4, 2);
+    const maps = { size: 'cupDivSizes', up: 'cupUps', down: 'cupDowns', cc: 'cupToCCs' };
+    const lim = { size: [3, 10], up: [0, 4], down: [0, 4], cc: [0, 6] };
+    for (const m of Object.values(maps)) st[m] = { ...(st[m] || {}) };
+    document.querySelectorAll('[data-cuprule]').forEach(i => {
+      if (i.value === '') return;
+      const k = i.dataset.cuprule;
+      st[maps[k]][i.dataset.cupcf] = Math.max(lim[k][0], Math.min(lim[k][1], Math.round(+i.value)));
+    });
     const now = refreshCups(L);
     const short = id => L.confeds.find(c => c.id === id)?.short || id;
     toast(now.length ? `Saved. ${L.year} divisions rebuilt for ${now.map(short).join(', ')}${now.length < L.confeds.length ? '; the rest start next season' : ''}.` : 'Saved. The new rules start next season.');

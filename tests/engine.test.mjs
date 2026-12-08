@@ -422,7 +422,7 @@ console.log('OK');
   const cups = yearCompetitions(lg).filter(c => c.type === 'confedcup');
   assert.ok(cups.every(c => c.entrants.every(x => !lg.nationsLeagueCore.includes(x))));
   // more movement when the setting says so
-  lg.settings.cupUp = 2; lg.settings.cupDown = 2;
+  lg.settings.cupUps = { PA: 2, EU: 2, AO: 2, AF: 2 }; lg.settings.cupDowns = { PA: 2, EU: 2, AO: 2, AF: 2 };
   for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
   advanceYear(lg);
   const moved = Object.values(lg.cups).flatMap(c => Object.values(c.moves)).filter(v => v === 'up').length;
@@ -442,4 +442,22 @@ console.log('OK');
   assert.ok(pa.every(c => c.entrants.length >= 3 && c.entrants.length <= 5) && pa.length >= 4, `PA in small divisions: ${pa.map(c => c.entrants.length)}`);
   assert.ok(eu.every(c => c.entrants.length >= 5), 'EU keeps the default size');
   console.log('per-confederation division sizes OK');
+}
+
+// Every Confederation Cup rule per confederation.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(786);
+  lg.settings.cupToCCs = { PA: 3, AF: 1 };
+  lg.settings.cupDowns = { EU: 0 };
+  Lg.refreshCups(lg);
+  const A = cf => findCompetition(lg, `2021-CUP-${cf}-A`);
+  assert.equal(A('PA').places, 3); assert.equal(A('AF').places, 1); assert.equal(A('EU').places, 2);
+  assert.equal(A('EU').down, 0); assert.equal(A('PA').down, 1);
+  for (let g = 0; g < 400 && yearCompetitions(lg).some(c => c.type === 'confedcup' && c.status !== 'done'); g++) simulate(lg, 'day');
+  const cc = findCompetition(lg, '2021-CC');
+  resolveEntrants(lg, cc);
+  assert.equal(cc.entrants.length, 8);
+  for (const x of A('AF').qualified) assert.ok(cc.entrants.includes(x));
+  console.log('per-confederation cup rules OK');
 }

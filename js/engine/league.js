@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207193305';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207193305';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207193305';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207193305';
-import { simulateGame } from './sim.js?v=20261207193305';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207193816';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207193816';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints } from './rankings.js?v=20261207193816';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets } from './tournament.js?v=20261207193816';
+import { simulateGame } from './sim.js?v=20261207193816';
 
 export const SAVE_VERSION = 2;
 
@@ -755,9 +755,19 @@ export function yearComplete(league) {
 const DIV_LETTERS = 'ABCDEFGHIJ';
 export const divLetter = i => DIV_LETTERS[i] || String(i + 1);
 
-/** About how many nations a confederation puts in each division (its own setting, else the default). */
+/** A confederation's Confederation Cup rules: its own settings, else the defaults. */
+export function cupRules(league, cfId) {
+  const s = league.settings;
+  const get = (map, def, lo, hi, fallback) => {
+    const v = +(s[map]?.[cfId] ?? s[def]);
+    return Math.max(lo, Math.min(hi, Number.isFinite(v) ? Math.round(v) : fallback));
+  };
+  return { size: get('cupDivSizes', 'cupDivSize', 3, 10, 6), up: get('cupUps', 'cupUp', 0, 4, 1), down: get('cupDowns', 'cupDown', 0, 4, 1), cc: get('cupToCCs', 'cupToCC', 0, 6, 2) };
+}
+
+/** About how many nations a confederation puts in each division. */
 export function cupDivSize(league, cfId) {
-  return Math.max(3, Math.min(10, +(league.settings.cupDivSizes?.[cfId] ?? league.settings.cupDivSize) || 6));
+  return cupRules(league, cfId).size;
 }
 
 /** Division sizes for n nations: about cupDivSize each, bigger divisions on top. */
@@ -823,9 +833,8 @@ function rebalance(league, cfId, divs) {
  *  leaving for or returning from the Nations League. */
 function cupTransition(league, y, core, before) {
   if (!league.cups) return;
-  const up = Math.max(0, +league.settings.cupUp || 0);
-  const down = Math.max(0, +league.settings.cupDown || 0);
   for (const cf of league.confeds) {
+    const { up, down } = cupRules(league, cf.id);
     const cup = league.cups[cf.id];
     if (!cup) continue;
     const P = cup.divs.map((d, i) => {
@@ -878,6 +887,7 @@ function buildCups(league, y, core, only = null) {
   for (const cf of league.confeds) {
     if (only && !only.includes(cf.id)) continue;
     const divs = league.cups[cf.id]?.divs || [];
+    const R = cupRules(league, cf.id);
     divs.forEach((d, i) => {
       if (d.length < 2) return;
       const host = d.slice().sort((a, b) => league.nations[b].points - league.nations[a].points)[0];
@@ -886,11 +896,11 @@ function buildCups(league, y, core, only = null) {
         id: `${y}-CUP-${cf.id}-${divLetter(i)}`, type: 'confedcup', name: `${y} ${cf.short} Confederation Cup · Division ${divLetter(i)}`,
         short: `${cf.short} Cup ${divLetter(i)}`, year: y, confed: cf.id, host, city: league.nations[host].city, start: starts[cf.id],
         entrants: d, format: { groups: 1, koSize: 0, thirdPlace: false },
-        places: i === 0 ? Math.min(s.cupToCC, d.length) : Math.min(s.cupUp, d.length), qualifiesFor: i === 0 ? `${y}-CC` : null,
+        places: i === 0 ? Math.min(R.cc, d.length) : Math.min(R.up, d.length), qualifiesFor: i === 0 && R.cc ? `${y}-CC` : null,
       });
       c.division = i;
       c.divisions = divs.length;
-      c.down = last ? 0 : Math.min(s.cupDown, d.length - c.places);
+      c.down = last ? 0 : Math.min(R.down, d.length - c.places);
       out.push(c);
     });
   }

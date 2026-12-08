@@ -226,10 +226,14 @@ export const DEFAULT_SETTINGS = {
   challengerSize: 8,
   // Confederation Cups: each confederation's nations outside the Nations League, in divisions.
   cupDivSize: 6, // about this many nations per division (default)
-  cupDivSizes: {}, // per confederation, overriding the default
   cupUp: 1, // promoted from each division
   cupDown: 1, // relegated from each division
   cupToCC: 2, // top of each Division A go to the Challenger Cup
+  // Per confederation, overriding the defaults above: { PA: 5, ... }
+  cupDivSizes: {},
+  cupUps: {},
+  cupDowns: {},
+  cupToCCs: {},
   confedMaxEntrants: 16,
   confedDirect: 12, // top-ranked members go straight into their championship; the rest qualify
   confedQual: {}, // per confederation: { size, direct, format: 'groups' | 'playoff' }

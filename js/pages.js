@@ -1,19 +1,19 @@
 // Page views for the federation. Each returns an HTML string for #app.
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
-  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261207193305';
-import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207193305';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207193305';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207193305';
+  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
+} from './engine/league.js?v=20261207193816';
+import { rankingTable, BONUS_WEIGHTS } from './engine/rankings.js?v=20261207193816';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel } from './engine/tournament.js?v=20261207193816';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261207193816';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261207193305';
+} from './engine/records.js?v=20261207193816';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261207193305';
+} from './ui.js?v=20261207193816';
 
 let L, S;
 export function bindViews(league, state) {
@@ -301,7 +301,7 @@ const divName = c => `Division ${divLetter(c.division)}`;
 function cupText(c) {
   const below = c.division < c.divisions - 1;
   const parts = [];
-  if (c.division === 0) parts.push(`the top ${c.places} go to the ${c.year} Challenger Cup (the winner there is promoted to the Nations League)`);
+  if (c.division === 0) parts.push(c.places ? `the top ${c.places} go to the ${c.year} Challenger Cup (the winner there is promoted to the Nations League)` : 'no Challenger Cup places this year');
   else parts.push(`the top ${c.places === 1 ? 'nation is' : `${c.places} are`} promoted to Division ${divLetter(c.division - 1)}`);
   if (below && c.down) parts.push(`the bottom ${c.down === 1 ? 'nation drops' : `${c.down} drop`} to Division ${divLetter(c.division + 1)}`);
   return parts.join('; ');
@@ -469,7 +469,7 @@ function majorQual(c) {
 function compQualRest(c) {
   if (c.type === 'challenger' && L.competitions.some(x => x.type === 'confedcup' && x.year === c.year && x.division === 0)) {
     const tops = L.competitions.filter(x => x.type === 'confedcup' && x.year === c.year && x.division === 0);
-    return `<section class="card"><h2>How the field is made</h2><p>The top ${L.settings.cupToCC} of every confederation's Confederation Cup Division A${c.entrants.length && tops.length * L.settings.cupToCC !== c.entrants.length ? ` (topped up or trimmed to ${c.entrants.length} by world ranking)` : ''}. The winner is promoted to the Nations League.</p>
+    return `<section class="card"><h2>How the field is made</h2><p>The top of every confederation's Confederation Cup Division A (${L.confeds.map(cf => `${cupRules(L, cf.id).cc} from ${esc(cf.short)}`).join(', ')})${c.entrants.length && tops.reduce((a, q) => a + q.places, 0) !== c.entrants.length ? ` (topped up or trimmed to ${c.entrants.length} by world ranking)` : ''}. The winner is promoted to the Nations League.</p>
       <div class="road-rows">${tops.map(q => `<div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} places</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Division A →</a></div>`).join('')}</div></section>`;
   }
   if (c.type === 'challenger') {
@@ -604,7 +604,7 @@ function cupDivisionsCard(cfId) {
   const tag = code => ({ up: '▲', down: '▼', fromNL: '▼ NL', new: 'new' }[moves[code]] || '');
   const rows = comps.length ? comps.map(c => ({ name: divName(c), codes: c.status === 'done' ? c.placements : c.entrants, c })) : divs.map((d, i) => ({ name: `Division ${divLetter(i)}`, codes: d, c: null }));
   return `<section class="card"><h2>${esc(L.confeds.find(c => c.id === cfId)?.short || '')} Confederation Cup</h2>
-    <p class="small muted">Every member outside the Nations League plays one round robin a year in its division, hosted by its top-ranked nation. Top ${L.settings.cupToCC} of Division A → Challenger Cup; ${L.settings.cupUp} up and ${L.settings.cupDown} down between divisions. <a href="#office">Change →</a></p>
+    <p class="small muted">Every member outside the Nations League plays one round robin a year in its division, hosted by its top-ranked nation. Top ${cupRules(L, cfId).cc} of Division A → Challenger Cup; ${cupRules(L, cfId).up} up and ${cupRules(L, cfId).down} down between divisions. <a href="#office">Change →</a></p>
     <div class="road-rows">${rows.map(r => `<div class="road-row"><span class="road-cf"><b>${esc(r.name)}</b><small>${r.codes.length}</small></span><span class="road-picks">${r.codes.map(code => `<a class="qchip ${r.c?.qualified?.includes(code) ? 'in' : ''}" href="#nation-${code}" title="${esc(N(code).name)}">${flag(code, 20)}${esc(code)}${tag(code) && !comps.some(c => c.status !== 'scheduled') ? ` <small class="${moves[code] === 'up' ? 'good' : moves[code] === 'new' ? 'muted' : 'bad'}">${tag(code)}</small>` : ''}</a>`).join('')}</span>${r.c ? `<a class="small" href="#c-${r.c.id}">${r.c.status === 'done' ? 'Final table' : r.c.status === 'active' ? 'Live' : dayLabel(r.c.year, r.c.start, { weekday: false })} →</a>` : '<span></span>'}</div>`).join('')}</div></section>`;
 }
 
@@ -1004,18 +1004,16 @@ export function office() {
     <label class="check"><input type="checkbox" id="st-noloss" ${s.noLossInKnockouts ? 'checked' : ''}> Knockout losers at final tournaments keep their points</label>
     <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
     <label class="check"><input type="checkbox" id="st-dyn" ${s.dynamicRatings !== false ? 'checked' : ''}> Results move ratings during the season (beating stronger nations or scoring big lifts a nation; upsets and heavy defeats drop it, with a little luck either way)</label>
-    <label class="field" style="margin-left:28px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="field" style="margin-left:28px;max-width:220px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons (their ceiling follows how they played that year)</label>
     <div class="row"><label class="field">Nations League size<input type="number" id="st-nl" min="8" max="16" step="4" value="${s.nationsLeagueSize}" style="width:5em"></label><button class="btn primary" data-act="save-formula">Save regulations</button></div>
   </section>
   <section class="card"><h2>Confederation Cups</h2>
     <p class="small muted">Every nation outside the Nations League plays in its confederation's Confederation Cup each spring, in divisions (A, B, C…) with promotion and relegation. The top of each Division A go to the Challenger Cup; a nation relegated from the Nations League returns to Division A. Changes rebuild this season's divisions if none has started, otherwise they start next season.</p>
-    <div class="row"><label class="field">Promoted each year<input type="number" id="cup-up" min="0" max="4" value="${s.cupUp}" style="width:5em"></label>
-      <label class="field">Relegated each year<input type="number" id="cup-down" min="0" max="4" value="${s.cupDown}" style="width:5em"></label>
-      <label class="field">Division A → Challenger Cup<input type="number" id="cup-cc" min="1" max="4" value="${s.cupToCC}" style="width:5em"></label></div>
-    <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Confederation</th><th class="num">Nations</th><th class="num">Per division (about)</th><th>Divisions</th></tr></thead><tbody>
-    ${L.confeds.map(c => { const n = (L.cups?.[c.id]?.divs || []).flat().length; return `<tr><td>${confBadge(c.id)}</td><td class="num">${n}</td><td class="num"><input type="number" min="3" max="10" data-cupsize="${c.id}" value="${cupDivSize(L, c.id)}" style="width:4.5em"></td><td class="small">${divisionSizes(L, n, c.id).map((k, i) => `${divLetter(i)}: ${k}`).join(' · ') || '—'}</td></tr>`; }).join('')}
+    <div class="table-wrap"><table><thead><tr><th>Confederation</th><th class="num">Nations</th><th class="num">Per division (about)</th><th class="num">Promoted</th><th class="num">Relegated</th><th class="num">Div. A → Challenger Cup</th><th>Divisions</th></tr></thead><tbody>
+    ${L.confeds.map(c => { const n = (L.cups?.[c.id]?.divs || []).flat().length; const R = cupRules(L, c.id); const inp = (k, v, lo, hi) => `<input type="number" min="${lo}" max="${hi}" data-cuprule="${k}" data-cupcf="${c.id}" value="${v}" style="width:4.5em">`; return `<tr><td>${confBadge(c.id)}</td><td class="num">${n}</td><td class="num">${inp('size', R.size, 3, 10)}</td><td class="num">${inp('up', R.up, 0, 4)}</td><td class="num">${inp('down', R.down, 0, 4)}</td><td class="num">${inp('cc', R.cc, 0, 6)}</td><td class="small">${divisionSizes(L, n, c.id).map((k, i) => `${divLetter(i)}: ${k}`).join(' · ') || '—'}</td></tr>`; }).join('')}
     </tbody></table></div>
+    <p class="small muted">Promoted and Relegated are per division boundary (each division sends that many up and that many down). The Challenger Cup takes ${L.settings.challengerSize} nations: if the Division A places add up to more, the lowest-ranked of them miss out; if fewer, the best-ranked nations outside the Nations League fill the gap.</p>
     <p class="small muted">Divisions are kept even: 19 nations at about 6 per division make 7, 6 and 6. Use a small number for more divisions (and more promotion and relegation), a big one for fewer, longer round robins.</p>
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="save-cups">Save Confederation Cup rules</button></div>
   </section>
