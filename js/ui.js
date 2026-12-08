@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207214418';
-import { rankingTable } from './engine/rankings.js?v=20261207214418';
-import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207214418';
-import { winProbability } from './engine/sim.js?v=20261207214418';
-import { formatTime } from './engine/time.js?v=20261207214418';
-import { FLAGS } from './flags.js?v=20261207214418';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207214926';
+import { rankingTable } from './engine/rankings.js?v=20261207214926';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207214926';
+import { winProbability } from './engine/sim.js?v=20261207214926';
+import { formatTime } from './engine/time.js?v=20261207214926';
+import { FLAGS } from './flags.js?v=20261207214926';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -196,7 +196,8 @@ export function matchRow(comp, m, { showComp = false, showDate = false, time = n
   const rec = code => {
     if (!records || comp.type === 'friendly') return '';
     const { w, l } = eventRecord(comp, code, m);
-    return `<small class="mr-rec" title="Record in the ${esc(comp.name)}${r ? ', after this game' : ', going into this game'}">${w}–${l}</small>`;
+    const tab = comp.groups.length && comp.status !== 'scheduled' ? 'groups' : comp.koRounds.length ? 'bracket' : 'overview';
+    return `<a class="mr-rec" href="#c-${comp.id}" data-act="open-comp" data-comp="${comp.id}" data-tab="${tab}" style="--ec:${EVENT_COLORS[comp.type] || '#444'}" title="${esc(L.nations[code].name)}: ${w}–${l} in the ${esc(comp.name)}${r ? ' after this game' : ' going into this game'}. Open the ${tab === 'bracket' ? 'bracket' : 'standings'}">${w}–${l}</a>`;
   };
   const name = code => `<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${L.settings.managed.includes(code) ? '<span class="star">★</span>' : ''}`;
   return `<div class="mr" data-act="box" data-id="${m.id}" tabindex="0">

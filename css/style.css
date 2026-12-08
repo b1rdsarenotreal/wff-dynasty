@@ -568,3 +568,5 @@ tr.unranked td { opacity: .8; }
 .series-games .sg small { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .series-games .sg.tbd b { color: var(--muted); font-weight: 600; font-size: 12px; }
 .mr-rec { font: 600 12px/1 var(--display); letter-spacing: .03em; color: var(--muted); background: color-mix(in srgb, var(--line) 55%, transparent); border-radius: 5px; padding: 3px 6px; white-space: nowrap; }
+a.mr-rec { text-decoration: none; cursor: pointer; transition: background .12s, color .12s, box-shadow .12s; }
+a.mr-rec:hover, a.mr-rec:focus-visible { background: var(--ec, #444); color: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ec, #444) 35%, transparent); }

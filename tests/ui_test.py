@@ -102,6 +102,9 @@ with sync_playwright() as p:
     go(pg, "matches"); pg.wait_for_selector(".mr")
     shot(pg, "02-matches", False)
     assert pg.locator(".mr .mr-rec").count() >= 2, "event records shown in the Match Centre"
+    pg.locator(".mr .mr-rec").first.click(); pg.wait_for_selector(".tabs button.active")
+    assert pg.inner_text(".tabs button.active").upper() in ("TABLE", "GROUPS"), "record opens the standings"
+    go(pg, "matches")
     # The event badge opens that event's table
     pg.locator(".mr .ev-link").first.click(); pg.wait_for_selector(".tabs button.active")
     assert pg.url.split("#")[1].startswith("c-2021-"), "badge opens the event"
