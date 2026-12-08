@@ -1,8 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261207214926';
-import { applyForm, revertForm } from './form.js?v=20261207214926';
-import { shuffle } from './rng.js?v=20261207214926';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208001746';
+import { applyForm, revertForm } from './form.js?v=20261208001746';
+import { shuffle } from './rng.js?v=20261208001746';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -741,10 +741,21 @@ function computePlacements(league, comp) {
   return placed;
 }
 
+/** Who a Confederation Cup division sends down: the bottom of each group (two-group
+ *  divisions) or the bottom of the table. Live while the division is being played. */
+export function cupRelegated(league, comp) {
+  const down = comp.down || 0;
+  if (!down) return [];
+  if (comp.downPerGroup) return comp.groups.flatMap((_, gi) => groupStandings(league, comp, gi).slice(-down).map(r => r.code));
+  if (comp.placements?.length) return comp.placements.slice(-down);
+  return comp.groups.length ? groupStandings(league, comp, 0).slice(-down).map(r => r.code) : [];
+}
+
 function finishCompetition(league, comp) {
   comp.placements = computePlacements(league, comp);
   for (const m of comp.matches) delete m.form; // results are final now; no need to keep the undo data
   if (comp.places) comp.qualified = comp.placements.slice(0, comp.places);
+  if (comp.type === 'confedcup') comp.relegated = cupRelegated(league, comp);
   applyBonus(league, comp);
   comp.status = 'done';
   // Events played side by side (the confederation championships, each round of

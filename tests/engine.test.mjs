@@ -675,3 +675,33 @@ console.log('OK');
   }
   console.log('event records OK');
 }
+
+// Divisions of 8 or more: two groups, a knockout for the places up, the bottom of each group down.
+{
+  const Lg = await import('../js/engine/league.js');
+  const T = await import('../js/engine/tournament.js');
+  const lg = createLeague(798);
+  lg.settings.cupDivSizes = { PA: 9 };
+  Lg.refreshCups(lg, ['PA']);
+  const divs = yearCompetitions(lg).filter(c => c.type === 'confedcup' && c.confed === 'PA');
+  const big = divs.filter(c => c.entrants.length >= 8);
+  assert.ok(big.length >= 1, divs.map(c => c.entrants.length).join(','));
+  for (const c of divs) assert.equal(c.format.groups, c.entrants.length >= 8 ? 2 : 1);
+  for (let g = 0; g < 400 && divs.some(c => c.status !== 'done'); g++) simulate(lg, 'day');
+  for (const c of big) {
+    assert.ok(c.koRounds.length >= 2, 'semifinals and a final');
+    const final = c.matches.find(m => m.stage === 'Final');
+    if (c.places === 2) assert.deepEqual(c.qualified.slice().sort(), [final.home, final.away].sort(), 'finalists go up');
+    if (c.places === 1) assert.deepEqual(c.qualified, [winnerOf(final)]);
+    if (c.down) {
+      assert.equal(c.relegated.length, 2 * c.down);
+      c.groups.forEach((_, gi) => assert.ok(c.relegated.includes(T.groupStandings(lg, c, gi).at(-1).code), 'last in each group goes down'));
+    }
+  }
+  const A = big.find(c => c.division === 0) || big[0];
+  for (let g = 0; g < 3000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  const rel = A.relegated.slice();
+  advanceYear(lg);
+  if (A.down && A.division < A.divisions - 1) for (const x of rel) if (!lg.nationsLeagueCore.includes(x)) assert.ok(!lg.cups.PA.divs[A.division].includes(x) || lg.cups.PA.moves[x] === 'fromNL', `${x} relegated`);
+  console.log('two-group divisions OK', big.map(c => c.entrants.length));
+}

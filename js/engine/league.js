@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261207214926';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261207214926';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261207214926';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261207214926';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261207214926';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208001746';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208001746';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208001746';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208001746';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208001746';
 
 export const SAVE_VERSION = 2;
 
@@ -726,6 +726,12 @@ export function migrateLeague(league) {
   if (isConfedYear(league.year) && league.confeds.some(cf => nationsInConfed(league, cf.id).length >= 4 && !league.competitions.some(c => c.id === `${league.year}-CF-${cf.id}`))) {
     refreshConfedQuals(league, league.confeds.filter(cf => !league.competitions.some(c => c.id === `${league.year}-CF-${cf.id}`)).map(cf => cf.id));
   }
+  // Divisions of 8 or more now play two groups and a knockout: rebuild this season's if unstarted.
+  if (!league.cupTwoGroups) {
+    league.cupTwoGroups = true;
+    const big = league.confeds.map(c => c.id).filter(id => league.competitions.some(c => c.type === 'confedcup' && c.year === league.year && c.confed === id && c.entrants.length >= CUP_GROUPS_FROM && c.format.groups === 1));
+    if (big.length) refreshCups(league, big);
+  }
   return league;
 }
 export function isManagedMatch(league, m) {
@@ -861,6 +867,7 @@ export function yearComplete(league) {
 /** Close the year: promotion/relegation, development, next calendar. */
 // ---------- Confederation Cups ----------
 const DIV_LETTERS = 'ABCDEFGHIJ';
+export const CUP_GROUPS_FROM = 8; // divisions this big play two groups and a knockout
 export const divLetter = i => DIV_LETTERS[i] || String(i + 1);
 
 /** A confederation's Confederation Cup rules: its own settings, else the defaults. */
@@ -945,8 +952,9 @@ function cupTransition(league, y, core, before) {
     const { up, down } = cupRules(league, cf.id);
     const cup = league.cups[cf.id];
     if (!cup) continue;
+    const comps = cup.divs.map((d, i) => findCompetition(league, `${y}-CUP-${cf.id}-${divLetter(i)}`));
     const P = cup.divs.map((d, i) => {
-      const comp = findCompetition(league, `${y}-CUP-${cf.id}-${divLetter(i)}`);
+      const comp = comps[i];
       const order = comp?.status === 'done' ? comp.placements.filter(c => d.includes(c)) : d.slice();
       return [...order, ...d.filter(c => !order.includes(c))];
     });
@@ -954,7 +962,9 @@ function cupTransition(league, y, core, before) {
     const moves = {};
     P.forEach((p, i) => {
       const goUp = i > 0 ? p.slice(0, Math.min(up, p.length)) : [];
-      const goDown = i < P.length - 1 ? p.slice(Math.max(goUp.length, p.length - down)) : [];
+      // A two-group division sends down the bottom of each group (worked out when it finished).
+      const rel = comps[i]?.status === 'done' && comps[i].relegated ? comps[i].relegated.filter(c => p.includes(c)) : null;
+      const goDown = i < P.length - 1 ? (rel || p.slice(Math.max(goUp.length, p.length - down))) : [];
       for (const c of p) {
         if (goUp.includes(c)) { next[i - 1].push({ c, how: 'up' }); moves[c] = 'up'; }
         else if (goDown.includes(c)) { next[i + 1].unshift({ c, how: 'down' }); moves[c] = 'down'; }
@@ -1000,15 +1010,22 @@ function buildCups(league, y, core, only = null) {
       if (d.length < 2) return;
       const host = d.slice().sort((a, b) => league.nations[b].points - league.nations[a].points)[0];
       const last = i === divs.length - 1;
+      // 8 or more nations: two groups, then a knockout decides the places up (or to the
+      // Challenger Cup), and the bottom of each group goes down.
+      const big = d.length >= CUP_GROUPS_FROM;
+      const places = i === 0 ? Math.min(R.cc, d.length) : Math.min(R.up, d.length);
       const c = makeCompetition({
         id: `${y}-CUP-${cf.id}-${divLetter(i)}`, type: 'confedcup', name: `${y} ${cf.short} Confederation Cup · Division ${divLetter(i)}`,
         short: `${cf.short} Cup ${divLetter(i)}`, year: y, confed: cf.id, host, city: league.nations[host].city, start: starts[cf.id],
-        entrants: d, format: { groups: 1, koSize: 0, thirdPlace: false },
-        places: i === 0 ? Math.min(R.cc, d.length) : Math.min(R.up, d.length), qualifiesFor: i === 0 && R.cc ? `${y}-CC` : null,
+        entrants: d, format: big ? { groups: 2, koSize: places > 2 ? 8 : 4, thirdPlace: false } : { groups: 1, koSize: 0, thirdPlace: false },
+        places, qualifiesFor: i === 0 && R.cc ? `${y}-CC` : null,
       });
       c.division = i;
       c.divisions = divs.length;
-      c.down = last ? 0 : Math.min(R.down, d.length - c.places);
+      if (big) {
+        c.downPerGroup = true;
+        c.down = last ? 0 : Math.min(R.down, Math.floor(d.length / 2) - c.format.koSize / 2);
+      } else c.down = last ? 0 : Math.min(R.down, d.length - c.places);
       out.push(c);
     });
   }

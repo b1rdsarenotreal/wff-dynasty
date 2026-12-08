@@ -68,6 +68,9 @@ with sync_playwright() as p:
     assert len(set(vals)) == len(vals), "picking a used place swaps it"
     pg.wait_for_timeout(2500)
     shot(pg, "01e-bracket-builder")
+    # Divisions of 8 or more play two groups and a knockout: make Pan America's that big
+    go(pg, "office"); pg.fill('[data-cuprule="size"][data-cupcf="PA"]', "9"); pg.click("[data-act=save-cups]")
+    pg.wait_for_selector(".toast >> text=divisions rebuilt")
     # Confederation Cup division: table markers and the confederation's divisions
     go(pg, "confed-PA"); pg.wait_for_selector("text=PAFC Confederation Cup")
     shot(pg, "00a-cup-divisions")
@@ -184,10 +187,14 @@ with sync_playwright() as p:
     # Nations League table marks the relegation place; knockout shows group places
     go(pg, "c-2021-NL"); pg.click(".tabs >> text=Table")
     assert pg.locator("tr.releg").count() == 1, "relegation row"
-    go(pg, "c-2021-CUP-PA-B"); pg.click(".tabs >> text=Table")
+    go(pg, "c-2021-CUP-EU-B"); pg.click(".tabs >> text=Table")
     assert pg.locator("tr.promo").count() == 1 and pg.locator("tr.releg").count() >= 1, "promotion and relegation rows"
     shot(pg, "16b-cup-table")
     go(pg, "c-2021-CC"); pg.click(".tabs >> text=Qualification"); assert "Division A" in pg.inner_text("#app")
+    go(pg, "c-2021-CUP-PA-A"); pg.click(".tabs >> text=Table")
+    assert pg.locator("section.card h2 >> text=Group B").count() >= 1, "two-group division shows both groups"
+    assert pg.locator("tr.releg").count() == 2 and pg.locator(".badge.promo").count() >= 2, "knockout places and one relegation per group"
+    shot(pg, "16c-cup-two-groups")
     go(pg, "c-2021-CF-PA"); pg.click(".tabs >> text=Knockout")
     tags = pg.locator(".bracket").first.locator(".seed").all_inner_texts()
     assert tags and all(t[0] in "ABCD" and t[1:].isdigit() for t in tags[:8]), f"group-place tags: {tags[:8]}"
