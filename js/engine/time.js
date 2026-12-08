@@ -1,4 +1,4 @@
-import { hashStr } from './rng.js?v=20261207212159';
+import { hashStr } from './rng.js?v=20261207213235';
 // Local start times for every match, using each venue's real time zone
 // (IANA names, so daylight saving is handled by the browser's Intl API).
 
@@ -66,9 +66,56 @@ export const SLOT = 150; // games at one venue are 2½ hours apart
 
 /**
  * Start times for a day's matches: at each venue the games run in slots ending at
- * 6:00 PM local (parallel fields when there are more than four), with the home nation (if it plays) in the evening slot.
+ * 6:00 PM local (parallel fields when there are more than four). Group games rotate through the slots (groupOrder); on knockout days the home nation, if it plays, gets the evening slot.
  * Returns a Map of match id -> { utc, local (minutes), tz, city }.
  */
+/**
+ * The order of an event's group games within each day and venue, balanced over
+ * the whole event: day by day, the earliest starts go to the games whose nations have so
+ * far had the latest ones, so every nation moves through early, middle and late starts.
+ * Cached per event until its fixtures change.
+ */
+const orderCache = new WeakMap();
+function groupOrder(league, m) {
+  const compId = m.id.slice(0, m.id.lastIndexOf('-'));
+  const comp = league.competitions.find(c => c.id === compId);
+  if (!comp) return null;
+  const sig = comp.matches.length;
+  const hit = orderCache.get(comp);
+  if (hit && hit.sig === sig) return hit.map;
+  const map = new Map();
+  const late = {}; // running total of how late each nation's starts have been (0 = first, 1 = last)
+  const games = comp.matches.filter(x => !x.ko).sort((a, b) => a.day - b.day || a.id.localeCompare(b.id, undefined, { numeric: true }));
+  const slots = new Map();
+  for (const x of games) {
+    const k = `${x.day}|${x.venue ? x.venue.city : ''}`;
+    if (!slots.has(k)) slots.set(k, []);
+    slots.get(k).push(x);
+  }
+  for (const list of slots.values()) {
+    const left = list.slice();
+    const n = left.length;
+    for (let i = 0; i < n; i++) {
+      // Pick the game whose nations have had the latest starts so far.
+      let best = 0;
+      let bestScore = -Infinity;
+      left.forEach((x, j) => {
+        const a = late[x.away] || 0, b = late[x.home] || 0;
+        // Most-late pair first; between equals, keep a nation that has already had many early starts out of the next one.
+        const sc = a + b + 0.5 * Math.min(a, b) + (hashStr(x.id) % 1000) / 1e6;
+        if (sc > bestScore) { bestScore = sc; best = j; }
+      });
+      const [g] = left.splice(best, 1);
+      map.set(g.id, i);
+      const f = n > 1 ? i / (n - 1) : 0.5;
+      // Lateness above the middle counts up; earliness counts down.
+      for (const t of [g.away, g.home]) late[t] = (late[t] || 0) + (f - 0.5);
+    }
+  }
+  orderCache.set(comp, { sig, map });
+  return map;
+}
+
 export function scheduleDay(league, year, games) {
   const byVenue = new Map();
   for (const g of games) {
@@ -79,10 +126,14 @@ export function scheduleDay(league, year, games) {
   }
   const out = new Map();
   for (const ms of byVenue.values()) {
-    // Host nation in the evening slot; knockout games in bracket order (bronze before gold);
-    // group games shuffled day by day so nobody is always first or last on the field.
-    const mix = m => (m.ko ? 0 : hashStr(`${m.id}|${m.day}|${m.away}${m.home}`));
-    const ordered = ms.slice().sort((a, b) => (a.neutral === b.neutral ? 0 : a.neutral ? -1 : 1) || a.round - b.round || mix(a) - mix(b) || a.id.localeCompare(b.id, undefined, { numeric: true }));
+    // Group games (host's included) in the balanced order worked out for the whole event
+    // (see groupOrder); knockout days in bracket order (bronze before gold), with the host,
+    // if it's still in, in the evening slot.
+    const byId = (a, b) => a.id.localeCompare(b.id, undefined, { numeric: true });
+    const rank = m => groupOrder(league, m)?.get(m.id) ?? 0;
+    const grp = ms.filter(m => !m.ko).sort((a, b) => rank(a) - rank(b) || byId(a, b));
+    const ko = ms.filter(m => m.ko).sort((a, b) => (a.neutral === b.neutral ? 0 : a.neutral ? -1 : 1) || a.round - b.round || byId(a, b));
+    const ordered = [...grp, ...ko];
     // Up to four starts a day per field (10:30 AM to 6:00 PM); busier venues use parallel fields.
     const n = ordered.length;
     const fields = Math.ceil(n / 4);

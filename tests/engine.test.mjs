@@ -634,3 +634,30 @@ console.log('OK');
   assert.equal(q.qualified.length, q.places);
   console.log('qualifying playoffs OK', plan);
 }
+
+// Every event's group games rotate: no nation takes the first start of the day at its venue every time.
+{
+  const { scheduleDay } = await import('../js/engine/time.js');
+  const lg = createLeague(796);
+  for (let g = 0; g < 4000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  let checked = 0;
+  for (const c of yearCompetitions(lg)) {
+    const days = [...new Set(c.matches.filter(m => !m.ko).map(m => m.day))];
+    const first = {}, seen = {};
+    for (const d of days) {
+      const ms = c.matches.filter(m => m.day === d && !m.ko);
+      const t = scheduleDay(lg, lg.year, ms.map(match => ({ match })));
+      const byV = {};
+      for (const m of ms) (byV[m.venue?.city] ||= []).push(m);
+      for (const v of Object.values(byV)) {
+        if (v.length < 2) continue;
+        for (const m of v) for (const x of [m.away, m.home]) seen[x] = (seen[x] || 0) + 1;
+        const f = v.slice().sort((a, b) => t.get(a.id).local - t.get(b.id).local)[0];
+        for (const x of [f.away, f.home]) first[x] = (first[x] || 0) + 1;
+      }
+    }
+    for (const [x, n] of Object.entries(first)) if (seen[x] >= 3) { checked++; assert.ok(n < seen[x], `${c.id}: ${x} first at every one of ${seen[x]} days`); }
+  }
+  assert.ok(checked > 50);
+  console.log('every event rotates its start times OK', checked);
+}
