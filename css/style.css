@@ -555,3 +555,5 @@ tbody tr.releg:hover td { background: color-mix(in srgb, var(--bad) 15%, transpa
 tr.promo td.pos { box-shadow: inset 3px 0 0 var(--gold); }
 .ls input.estimated { color: var(--muted); font-style: italic; }
 .ls input.auto { font-weight: 700; }
+.ev-link { text-decoration: none; display: inline-flex; max-width: 100%; }
+.ev-link:hover .ev-badge { filter: brightness(1.15); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ec, #444) 35%, transparent); }

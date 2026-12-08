@@ -93,6 +93,11 @@ with sync_playwright() as p:
     pg.click(".clock >> text=Day ▸")
     go(pg, "matches"); pg.wait_for_selector(".mr")
     shot(pg, "02-matches", False)
+    # The event badge opens that event's table
+    pg.locator(".mr .ev-link").first.click(); pg.wait_for_selector(".tabs button.active")
+    assert pg.url.split("#")[1].startswith("c-2021-"), "badge opens the event"
+    assert pg.inner_text(".tabs button.active").upper() in ("TABLE", "GROUPS"), "lands on the table: " + pg.inner_text(".tabs button.active")
+    go(pg, "matches")
     pg.click(".clock >> text=Day ▸")
     go(pg, "matches")
     assert pg.locator(".mr:has(.mr-score.pending)").count() == 0, "shows the day just played"

@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207200709';
-import { rankingTable } from './engine/rankings.js?v=20261207200709';
-import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207200709';
-import { winProbability } from './engine/sim.js?v=20261207200709';
-import { formatTime } from './engine/time.js?v=20261207200709';
-import { FLAGS } from './flags.js?v=20261207200709';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261207201346';
+import { rankingTable } from './engine/rankings.js?v=20261207201346';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261207201346';
+import { winProbability } from './engine/sim.js?v=20261207201346';
+import { formatTime } from './engine/time.js?v=20261207201346';
+import { FLAGS } from './flags.js?v=20261207201346';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -163,6 +163,13 @@ export function oddsBar(m, { big = false } = {}) {
 }
 
 // ---------- match centre row ----------
+/** The event badge as a link to that event's table (or bracket for knockout games). */
+function compLink(comp, m) {
+  const tab = comp.type === 'friendly' ? 'matches' : m.ko ? 'bracket' : comp.groups.length ? 'groups' : 'overview';
+  const what = tab === 'bracket' ? 'knockout bracket' : tab === 'groups' ? (comp.format.pools || comp.type === 'confedcup' ? 'table' : 'group tables') : 'page';
+  return `<a class="ev-link" href="#c-${comp.id}" data-act="open-comp" data-comp="${comp.id}" data-tab="${tab}" title="Open the ${esc(comp.name)} ${what}">${eventBadge(comp)}</a>`;
+}
+
 export function matchRow(comp, m, { showComp = false, showDate = false, time = null } = {}) {
   const r = m.result;
   const aw = r && r.away > r.home;
@@ -175,7 +182,7 @@ export function matchRow(comp, m, { showComp = false, showDate = false, time = n
     : `<button class="btn sm" data-act="box" data-id="${m.id}">Enter</button><button class="btn sm ghost" data-act="sim-match" data-id="${m.id}">Sim</button>`;
   const name = code => `<a class="team-link" href="#nation-${code}">${esc(L.nations[code].name)}</a>${L.settings.managed.includes(code) ? '<span class="star">★</span>' : ''}`;
   return `<div class="mr" data-act="box" data-id="${m.id}" tabindex="0">
-    ${time ? `<span class="mr-time"><b>${formatTime(time.utc)}</b><small>${formatTime(time.utc, time.tz)} in ${esc(time.city)}</small><span class="mr-stage">${showComp ? eventBadge(comp) + ' ' : ''}${esc(m.stage)}</span></span>` : `<span class="mr-stage">${showComp ? eventBadge(comp) + ' ' : ''}${esc(m.stage)}${showDate && r ? ` <em>${dayLabel(comp.year, m.day, { weekday: false })}</em>` : ''}</span>`}
+    ${time ? `<span class="mr-time"><b>${formatTime(time.utc)}</b><small>${formatTime(time.utc, time.tz)} in ${esc(time.city)}</small><span class="mr-stage">${showComp ? compLink(comp, m) + ' ' : ''}${esc(m.stage)}</span></span>` : `<span class="mr-stage">${showComp ? compLink(comp, m) + ' ' : ''}${esc(m.stage)}${showDate && r ? ` <em>${dayLabel(comp.year, m.day, { weekday: false })}</em>` : ''}</span>`}
     <span class="mr-team away ${sideCls(true)}">${name(m.away)}${flag(m.away, 30)}</span>
     ${score}
     <span class="mr-team home ${sideCls(false)}">${flag(m.home, 30)}${name(m.home)}${m.neutral ? '' : '<span class="host-tag" title="Playing at home">H</span>'}</span>
