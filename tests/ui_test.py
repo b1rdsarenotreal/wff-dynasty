@@ -162,7 +162,8 @@ with sync_playwright() as p:
     # Win chances on an unplayed match
     go(pg, "office"); pg.wait_for_selector("[data-cq]")
     shot(pg, "17b-office-quals")
-    pg.fill("#cup-up", "2"); pg.click("[data-act=save-cups]"); pg.wait_for_selector(".toast >> text=next season")
+    pg.fill('[data-cupsize="AF"]', "4"); pg.click("[data-act=save-cups]"); pg.wait_for_selector(".toast >> text=next season")
+    assert pg.locator('[data-cupsize="AF"]').input_value() == "4"
     # Member search and table view
     # Admit a nation from the preset list
     go(pg, "members"); pg.click("[data-act=admit-open]"); pg.wait_for_selector("#ad-pick")

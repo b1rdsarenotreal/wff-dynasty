@@ -405,7 +405,7 @@ console.log('OK');
   advanceYear(lg);
   for (const cf of lg.confeds) {
     const before = divs[cf.id].divs, after = lg.cups[cf.id].divs;
-    const sizes = Lg.divisionSizes(lg, after.flat().length);
+    const sizes = Lg.divisionSizes(lg, after.flat().length, cf.id);
     assert.deepEqual(after.map(d => d.length), sizes, `${cf.id} divisions balanced`);
     if (before.length > 1) {
       const b = findCompetition(lg, `${y}-CUP-${cf.id}-B`);
@@ -428,4 +428,18 @@ console.log('OK');
   const moved = Object.values(lg.cups).flatMap(c => Object.values(c.moves)).filter(v => v === 'up').length;
   assert.ok(moved >= 6, `two up per division (${moved})`);
   console.log('confederation cups OK');
+}
+
+// Division sizes per confederation.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(785);
+  lg.settings.cupDivSizes = { PA: 4 };
+  const rebuilt = Lg.refreshCups(lg);
+  assert.equal(rebuilt.length, 4);
+  const pa = yearCompetitions(lg).filter(c => c.type === 'confedcup' && c.confed === 'PA');
+  const eu = yearCompetitions(lg).filter(c => c.type === 'confedcup' && c.confed === 'EU');
+  assert.ok(pa.every(c => c.entrants.length >= 3 && c.entrants.length <= 5) && pa.length >= 4, `PA in small divisions: ${pa.map(c => c.entrants.length)}`);
+  assert.ok(eu.every(c => c.entrants.length >= 5), 'EU keeps the default size');
+  console.log('per-confederation division sizes OK');
 }

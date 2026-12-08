@@ -225,7 +225,8 @@ export const DEFAULT_SETTINGS = {
   nationsLeagueSize: 12,
   challengerSize: 8,
   // Confederation Cups: each confederation's nations outside the Nations League, in divisions.
-  cupDivSize: 6, // about this many nations per division
+  cupDivSize: 6, // about this many nations per division (default)
+  cupDivSizes: {}, // per confederation, overriding the default
   cupUp: 1, // promoted from each division
   cupDown: 1, // relegated from each division
   cupToCC: 2, // top of each Division A go to the Challenger Cup
