@@ -237,6 +237,13 @@ with sync_playwright() as p:
     go(pg, "c-2021-CQ-AO"); pg.click(".tabs >> text=Playoffs"); pg.wait_for_selector(".series")
     assert pg.locator(".series .sg").count() >= 2, "series games listed"
     shot(pg, "19c-playoffs")
+    # Confederation championship histories: an index, then one page per confederation
+    go(pg, "family-confed"); pg.wait_for_selector(".fam-grid .fam")
+    assert pg.locator(".fam-grid .fam").count() == 4
+    pg.locator(".fam-grid .fam").first.click(); pg.wait_for_selector("text=All-time table")
+    t = pg.inner_text("#app")
+    assert "Single-game records" in t and "Most titles" in t.title() or "MOST TITLES" in t, "records on the history page"
+    shot(pg, "19d-confed-history")
     go(pg, "c-2022-CQ-EU"); pg.click(".tabs >> text=Qualification")
     assert "2021 EFU Championship" in pg.inner_text("#app"), "automatic places from the last championship"
     shot(pg, "19b-cq-direct")

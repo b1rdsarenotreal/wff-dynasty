@@ -583,3 +583,15 @@ a.mr-rec:hover, a.mr-rec:focus-visible { background: var(--ec, #444); color: #ff
 .h2h-side.lead em { color: var(--ink, #16133d); }
 .h2h-mid { display: flex; flex-direction: column; align-items: center; font-size: 13px; text-align: center; }
 .h2h-mid small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+
+/* Event history records */
+.rec-facts { display: grid; gap: 0; }
+.rec-fact { display: grid; grid-template-columns: 220px 1fr; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.rec-fact:last-child { border-bottom: 0; }
+.rec-fact > span { font: 700 13px/1.2 var(--display); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.rec-fact b { font-family: var(--display); font-size: 18px; margin-left: 4px; }
+.rec-list { display: grid; gap: 4px; margin-bottom: 12px; }
+.rec-game { display: block; padding: 7px 10px; border-radius: 8px; background: var(--chip); text-decoration: none; color: inherit; }
+.rec-game:hover { background: color-mix(in srgb, var(--gold) 18%, var(--chip)); }
+a.chip { text-decoration: none; }
+@media (max-width: 640px) { .rec-fact { grid-template-columns: 1fr; gap: 4px; } }
