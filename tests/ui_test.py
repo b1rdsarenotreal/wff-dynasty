@@ -108,6 +108,12 @@ with sync_playwright() as p:
     pg.locator(".mr button:text-is('Report')").first.click(); pg.wait_for_selector("dialog .h2h-rec")
     assert "all-time" in pg.inner_text("dialog .h2h-rec").lower(), "head-to-head record in the report"
     shot(pg, "02b-report-h2h")
+    h1 = pg.evaluate("document.getElementById('modal').getBoundingClientRect().height")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    pg.locator(".mr button:text-is('Report')").nth(3).click(); pg.wait_for_selector("dialog .h2h-rec")
+    h2 = pg.evaluate("document.getElementById('modal').getBoundingClientRect().height")
+    assert abs(h1 - h2) < 2, f"report keeps one size ({h1} vs {h2})"
+    assert pg.evaluate("getComputedStyle(document.querySelector('#modal .modal-body')).overflowY") == "auto", "report body scrolls"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     pg.locator(".mr .mr-rec").first.click(); pg.wait_for_selector(".tabs button.active")
     assert pg.inner_text(".tabs button.active").upper() in ("TABLE", "GROUPS"), "record opens the standings"

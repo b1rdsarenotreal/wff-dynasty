@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, welcomeNation, completeEntry, estimateMissingHE,
-} from './engine/league.js?v=20261208193844';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208193844';
-import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208193844';
-import { refreshAllPoints } from './engine/rankings.js?v=20261208193844';
-import { playedGames, teamView } from './engine/records.js?v=20261208193844';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208193844';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208193844';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208193844';
-import * as P from './pages.js?v=20261208193844';
+} from './engine/league.js?v=20261208194529';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208194529';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208194529';
+import { refreshAllPoints } from './engine/rankings.js?v=20261208194529';
+import { playedGames, teamView } from './engine/records.js?v=20261208194529';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208194529';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208194529';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208194529';
+import * as P from './pages.js?v=20261208194529';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -519,7 +519,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261208193844');
+        S.world = await import('./world.js?v=20261208194529');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
