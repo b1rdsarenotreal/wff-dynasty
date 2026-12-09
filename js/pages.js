@@ -2,19 +2,19 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, hostDecisions, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261208230231';
-import { youthView, youthTeam, youthRanking, incomingTalent, youthHostDecisions } from './engine/youth.js?v=20261208230231';
-import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208230231';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208230231';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208230231';
+} from './engine/league.js?v=20261208230721';
+import { youthView, youthTeam, youthRanking, incomingTalent, youthHostDecisions } from './engine/youth.js?v=20261208230721';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208230721';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208230721';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208230721';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form, ordinal,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261208230231';
+} from './engine/records.js?v=20261208230721';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261208230231';
+} from './ui.js?v=20261208230721';
 
 let L, S;
 export function bindViews(league, state) {
@@ -518,6 +518,7 @@ function qualPlanText(plan) {
 function qualTarget(c) {
   if (!c.qualifiesFor) return '';
   if (c.type === 'lcq') return `${c.qualifiesFor.startsWith('WC') ? 'World Cup' : 'Olympics'} ${c.qualifiesFor.slice(2)}`;
+  if (c.type === 'u18conf' || c.type === 'u15conf') return youthWCName(c);
   const t = findCompetition(L, c.qualifiesFor);
   if (t) return t.name;
   const [yy, kind, cf] = c.qualifiesFor.split('-');
@@ -644,6 +645,7 @@ function compQual(c) {
         : c.direct?.length && c.type !== 'challenger' ? `<h3 style="margin-top:16px">Already in by ranking (${c.direct.length})</h3><div class="road-picks">${c.direct.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('')}</div>` : ''}</section>`;
   }
   if (c.type === 'confed') return confedField(c) + (c.qualifiesFor ? majorQual(c) : '');
+  if (c.type === 'u18conf' || c.type === 'u15conf') return youthField(c) + youthQual(c);
   if (c.qualifiesFor) return majorQual(c);
   return compQualRest(c);
 }
@@ -674,6 +676,27 @@ function confedField(c) {
   return `<section class="card"><h2>How the field is made</h2><p>${direct.length} nation${direct.length === 1 ? ' goes' : 's go'} straight in${parts.length ? ` (${parts.join(', ')})` : ''}; ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
     <div class="road-rows">${directRows(q, chip)}
     <div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} place${q.places === 1 ? '' : 's'}</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(x => chip(x)).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Qualifier →</a></div></div></section>`;
+}
+
+// ---------- youth championships: their field, and the places they give at the next youth World Cup ----------
+const youthAge = c => (c.type.startsWith('u18') ? 'U18' : 'U15');
+const youthWCName = c => `${c.qualifiesFor.split('-')[0]} ${youthAge(c) === 'U18' ? 'U-18' : 'U-15'} World Cup`;
+function youthSlotsFor(c) {
+  return L.settings.youthSlots?.[youthAge(c)]?.[c.confed] ?? (c.confed === 'AF' ? 2 : 4);
+}
+function youthField(c) {
+  const q = L.competitions.find(x => x.qualifiesFor === c.id);
+  if (!q) return '';
+  const direct = c.direct || [];
+  return `<section class="card"><h2>How the field is made</h2><p>${direct.length} team${direct.length === 1 ? ' goes' : 's go'} straight in (${c.host && direct.includes(c.host) ? 'the host and ' : ''}the best-ranked youth teams); ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
+    <div class="road-rows"><div class="road-row"><span class="road-cf"><b>Straight in</b><small>${direct.length}</small></span><span class="road-picks">${direct.map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}${code === c.host ? ' <small class="muted">host</small>' : ''}</a>`).join('')}</span><span></span></div>
+    <div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} place${q.places === 1 ? '' : 's'}</small></span><span class="road-picks">${q.status === 'done' ? (q.qualified || []).map(code => `<a class="qchip in" href="#nation-${code}">${flag(code, 20)}${esc(code)}</a>`).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Open →</a></div></div></section>`;
+}
+function youthQual(c) {
+  if (!c.qualifiesFor) return '';
+  const slots = youthSlotsFor(c);
+  return `<section class="card"><h2>Qualification for the ${esc(youthWCName(c))}</h2><p>The top ${slots} ${esc(L.confeds.find(x => x.id === c.confed)?.short || '')} team${slots === 1 ? '' : 's'} qualify (not counting next year's host, who is already in).</p>
+    ${c.status === 'done' ? `<div class="flag-grid">${c.placements.map(code => (qualTag(c, code) ? `<a class="fcell" href="#nation-${code}">${flag(code, 48)}<b>${esc(N(code).name)}</b><small>${qualTag(c, code)}</small></a>` : '')).join('')}</div>` : '<p class="muted">Decided when this championship ends.</p>'}</section>`;
 }
 
 function majorQual(c) {
@@ -709,6 +732,11 @@ function compQualRest(c) {
 
 function qualTag(c, code) {
   if (!c.qualifiesFor) return '';
+  if (c.type === 'u18conf' || c.type === 'u15conf') {
+    const wc = L.competitions.find(x => x.id === c.qualifiesFor);
+    if (wc) return code === wc.host ? '<span class="badge gold">Host</span>' : wc.entrants.includes(code) ? '<span class="badge done">Qualified</span>' : '';
+    return c.placements.indexOf(code) < youthSlotsFor(c) ? '<span class="badge done">Qualifies</span>' : '';
+  }
   const target = L.competitions.find(x => (x.type === 'worldcup' || x.type === 'olympics') && `${x.type === 'worldcup' ? 'WC' : 'OG'}${x.year}` === c.qualifiesFor);
   if (target) return target.entrants.includes(code) ? '<span class="badge done">Qualified</span>' : '';
   const slots = (c.qualifiesFor.startsWith('WC') ? L.settings.worldCupSlots : L.settings.olympicSlots)[c.confed] || 0;

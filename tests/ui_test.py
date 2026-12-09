@@ -302,6 +302,13 @@ with sync_playwright() as p:
     go(pg, "c-2022-WC"); pg.wait_for_selector(".champion")
     shot(pg, "24-worldcup")
     pg.click(".tabs >> text=Knockout"); shot(pg, "25-worldcup-ko", False)
+    # Youth championship: field from its spring qualifiers, places at next year's U-18 World Cup (not the Olympics)
+    go(pg, "c-2022-U18CF-PA"); t = pg.inner_text("#app")
+    assert "Olympics" not in t and "U18WC" not in t, "youth championship names no Olympics"
+    pg.click(".tabs >> text=Qualification"); pg.wait_for_selector("text=How the field is made")
+    assert "Qualification for the 2023 U-18 World Cup" in pg.inner_text("#app")
+    shot(pg, "25b-youth-confed-qual")
+    go(pg, "c-2022-U18CQ-PA"); assert "PAFC U-18 Championship" in pg.inner_text("#app"), "youth qualifier names its championship"
     pg.click(".clock >> text=Begin 2023")
     go(pg, "home"); shot(pg, "26-overview-2023", False)
     go(pg, "matches"); pg.click("text=+ Arrange a friendly"); pg.wait_for_selector("#fr-away"); pg.click("dialog >> text=Arrange friendly")
