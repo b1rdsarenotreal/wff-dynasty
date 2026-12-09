@@ -262,6 +262,13 @@ with sync_playwright() as p:
     go(pg, "c-2021-CQ-AO"); pg.click(".tabs >> text=Playoffs"); pg.wait_for_selector(".series")
     assert pg.locator(".series .sg").count() >= 2, "series games listed"
     shot(pg, "19c-playoffs")
+    # Confederation Cup histories: an index, then one page per confederation
+    go(pg, "family-confedcup"); pg.wait_for_selector(".fam-grid .fam")
+    assert pg.locator(".fam-grid .fam").count() == 4
+    pg.locator(".fam-grid .fam").first.click(); pg.wait_for_selector("text=Season by season")
+    t = pg.inner_text("#app").lower()
+    assert "division a champions" in t and "all-time table" in t, "cup history page"
+    shot(pg, "19e-cup-history")
     # Confederation championship histories: an index, then one page per confederation
     go(pg, "family-confed"); pg.wait_for_selector(".fam-grid .fam")
     assert pg.locator(".fam-grid .fam").count() == 4
