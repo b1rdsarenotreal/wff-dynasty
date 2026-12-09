@@ -1,15 +1,16 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, welcomeNation, setConfedHost, confedQualPlan, completeEntry, estimateMissingHE,
-} from './engine/league.js?v=20261208210011';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208210011';
-import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208210011';
-import { refreshAllPoints, rankingTable } from './engine/rankings.js?v=20261208210011';
-import { playedGames, teamView, ordinal } from './engine/records.js?v=20261208210011';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208210011';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208210011';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208210011';
-import * as P from './pages.js?v=20261208210011';
+} from './engine/league.js?v=20261208224725';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208224725';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208224725';
+import { refreshAllPoints, rankingTable } from './engine/rankings.js?v=20261208224725';
+import { playedGames, teamView, ordinal } from './engine/records.js?v=20261208224725';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208224725';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208224725';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208224725';
+import { youthRanking, setYouthHost } from './engine/youth.js?v=20261208224725';
+import * as P from './pages.js?v=20261208224725';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -127,7 +128,9 @@ function autoHitsErrors(match, { force = false } = {}) {
     modal.querySelectorAll('.ls input.estimated').forEach(b => { b.value = ''; b.classList.remove('estimated'); });
     return false;
   }
-  const est = estimateHitsErrors(N(match.away).rating, N(match.home).rating, r, { neutral: match.neutral, key: match.id });
+  const age = findMatch(L, match.id)?.comp.age;
+  const rt = code => (age ? L.youth[age].nations[code] : N(code)).rating;
+  const est = estimateHitsErrors(rt(match.away), rt(match.home), r, { neutral: match.neutral, key: match.id });
   for (const [k, id] of [['hits', 'h'], ['errors', 'e']]) for (const side of ['away', 'home']) {
     const box = document.getElementById(`${id}-${side}`);
     if (box && (box.value === '' || box.classList.contains('estimated') || (force && box.value === ''))) {
@@ -170,8 +173,9 @@ function openReport(id) {
   const { comp: c, match: m } = f;
   const r = m.result;
   const aw = r && r.away > r.home;
-  const side = (code, win) => `<div class="rp-side ${r ? (win ? 'win' : 'loss') : ''}">${flag(code, 96)}<a class="team-link" href="#nation-${code}">${esc(N(code).name)}</a><small>World No. ${worldRank(code)}</small></div>`;
-  const meetings = playedGames(L, (cc, mm) => (mm.away === m.away && mm.home === m.home) || (mm.away === m.home && mm.home === m.away));
+  const side = (code, win) => `<div class="rp-side ${r ? (win ? 'win' : 'loss') : ''}">${flag(code, 96)}<a class="team-link" href="#nation-${code}">${esc(N(code).name)}</a><small>${c.age ? `${c.age} No. ${(youthRanking(L, c.age).findIndex(n => n.code === code) + 1) || 'NR'}` : `World No. ${worldRank(code)}`}</small></div>`;
+  // Senior games count for senior meetings; a youth game shows that age group's meetings.
+  const meetings = playedGames(L, (cc, mm) => (cc.age || null) === (c.age || null) && ((mm.away === m.away && mm.home === m.home) || (mm.away === m.home && mm.home === m.away)), { youth: !!c.age });
   const prev = meetings.filter(g => g.match !== m).slice(-5).reverse();
   let body;
   if (r) {
@@ -261,6 +265,20 @@ function openHostPicker(cfId, year) {
   if (!modal.open) modal.showModal();
 }
 
+/** Pick a youth event's host (only asked when that's switched on in the Office). */
+function openYouthHostPicker(compId) {
+  modalMatch = null;
+  modal.classList.remove('report');
+  const c = findCompetition(L, compId);
+  const age = c.age;
+  const pool = youthRanking(L, age, c.confed || null).filter(n => !n.provisional);
+  modal.innerHTML = `<div class="modal-head"><h2>Host of the ${esc(c.name)}</h2><button class="btn sm" data-act="close-modal">Later</button></div>
+    <div class="modal-body"><p>Choose who hosts the ${esc(c.name)}. The host plays automatically${c.type.endsWith('wc') ? ', and the rest of the field comes from last year\u2019s youth confederation championships and the youth ranking' : ''}.</p>
+      <label class="field">Host nation<select id="yhost-pick">${pool.map((n, i) => `<option value="${n.code}">${esc(L.nations[n.code].name)} · ${age} No. ${i + 1}</option>`).join('')}</select></label></div>
+    <div class="modal-foot"><button class="btn primary" data-act="yhost-pick" data-comp="${compId}">Confirm host</button><button class="btn" data-act="yhost-auto" data-comp="${compId}">Draw at random</button></div>`;
+  if (!modal.open) modal.showModal();
+}
+
 function openFriendly() {
   modalMatch = null;
   modal.classList.remove('report');
@@ -310,6 +328,12 @@ const actions = {
     S.viewYear = L.year;
     // After playing one day, keep showing that day's results; after longer sims, show what's next.
     S.day = el.dataset.scope === 'day' && res.day != null ? res.day : null;
+    if (res.decision?.youth) {
+      toast(`${res.played ? `${res.played} matches played. ` : ''}Choose the host of the ${res.decision.name}.`);
+      commit({ keepModal: true });
+      openYouthHostPicker(res.decision.comp);
+      return;
+    }
     if (res.decision) {
       const cf = L.confeds.find(c => c.id === res.decision.cf);
       toast(`${res.played ? `${res.played} matches played. ` : ''}Choose the host of the ${res.decision.year} ${cf.short} Championship before its qualifying begins.`);
@@ -336,6 +360,21 @@ const actions = {
   box(el) {
     extraInnings = 0;
     openReport(el.dataset.id);
+  },
+  'open-yhost'(el) {
+    openYouthHostPicker(el.dataset.comp);
+  },
+  'yhost-pick'(el) {
+    const code = setYouthHost(L, el.dataset.comp, val('yhost-pick'));
+    modal.close();
+    toast(`${N(code).name} will host the ${findCompetition(L, el.dataset.comp).name}.`);
+    commit();
+  },
+  'yhost-auto'(el) {
+    const code = setYouthHost(L, el.dataset.comp, 'auto');
+    modal.close();
+    toast(`${N(code).name} drawn to host the ${findCompetition(L, el.dataset.comp).name}.`);
+    commit();
   },
   'open-host'(el) {
     openHostPicker(el.dataset.cf, +el.dataset.year);
@@ -413,6 +452,10 @@ const actions = {
   },
   filter(el) {
     S.filter = el.dataset.f;
+    render();
+  },
+  'rank-age'(el) {
+    S.rankAge = el.dataset.age || null;
     render();
   },
   'rank-confed'(el) {
@@ -564,7 +607,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261208210011');
+        S.world = await import('./world.js?v=20261208224725');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -648,6 +691,8 @@ const actions = {
     L.settings.yearlyDevelopment = document.getElementById('st-dev').checked;
     L.settings.dynamicRatings = document.getElementById('st-dyn').checked;
     L.settings.askHosts = document.getElementById('st-askhosts').checked;
+    L.settings.askYouthHosts = document.getElementById('st-askyouth').checked;
+    L.settings.youthFeed = document.getElementById('st-youthfeed').value;
     L.settings.formSpeed = +document.getElementById('st-formspeed').value || 1;
     let nl = Math.max(8, Math.min(16, +val('st-nl') || 12));
     nl = Math.round(nl / 4) * 4; // pool weeks need a multiple of four

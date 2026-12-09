@@ -199,6 +199,17 @@ with sync_playwright() as p:
     go(pg, "nation-CAN"); pg.click("text=★ You manage this nation")
     season(pg, ".clock >> text=Begin 2022")
     assert HOSTS_SEEN, "asked to choose a championship host before qualifying"
+    # Youth: rankings, the nation's youth tab, the U-18 World Cup
+    go(pg, "ranking"); pg.click("[data-act=rank-age][data-age=U18]"); pg.wait_for_selector("h1 >> text=U-18")
+    assert pg.locator("table.wr tbody tr").count() > 50, "U-18 ranking"
+    shot(pg, "20b-ranking-u18")
+    pg.click("[data-act=rank-age][data-age='']"); pg.wait_for_selector("h1 >> text=WFF World Ranking")
+    go(pg, "nation-JPN-youth"); pg.wait_for_selector("text=Incoming talent")
+    assert pg.locator("text=U-18 team").count() and pg.locator("text=U-15 team").count()
+    shot(pg, "20c-nation-youth")
+    go(pg, "c-2021-U18WC"); pg.wait_for_selector(".champion")
+    go(pg, "family-u18wc"); pg.wait_for_selector("text=Roll of honour")
+    go(pg, "matches"); assert pg.locator("[data-act=filter][data-f=youth]").count() == 1, "Youth filter in the Match Centre"
     title, pick = HOSTS_SEEN[0]
     yr, cf = title.split()[3], title.split()[4]
     go(pg, f"c-{yr}-CF-{ {'PAFC':'PA','EFU':'EU','AOFC':'AO','AFFC':'AF'}[cf] }")

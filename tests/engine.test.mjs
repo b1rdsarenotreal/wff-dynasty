@@ -10,7 +10,7 @@ import { recordBook, nationYears, headToHead, titles } from '../js/engine/record
 const league = createLeague(12345);
 assert.equal(league.year, 2021);
 const types2021 = yearCompetitions(league).map(c => c.type);
-assert.deepEqual([...new Set(types2021)], ['confedcup', 'confedqual', 'nationsleague', 'challenger', 'confed', 'lcq']);
+assert.deepEqual([...new Set(types2021)], ['confedcup', 'confedqual', 'nationsleague', 'challenger', 'confed', 'u18wc', 'u15wc', 'lcq']);
 assert.ok(types2021.filter(t => t === 'confedcup').length >= 8, 'Confederation Cup divisions');
 // Confederation Cups: every non-Nations League nation is in exactly one division of its confederation.
 {
@@ -748,4 +748,46 @@ console.log('OK');
   assert.equal(ch.host, weak, 'the chosen host hosts');
   assert.ok(ch.entrants.includes(weak));
   console.log('championship host choice OK');
+}
+
+// Youth: U18 and U15 teams, their own events and rankings, and the feed into senior ceilings.
+{
+  const Y = await import('../js/engine/youth.js');
+  const lg = createLeague(801);
+  assert.equal(Object.keys(lg.youth.U18.nations).length, Object.keys(lg.nations).length);
+  const wc18 = findCompetition(lg, '2021-U18WC'), wc15 = findCompetition(lg, '2021-U15WC');
+  assert.ok(wc18 && wc15 && wc18.entrants.length === 16 && wc15.entrants.length === 12);
+  assert.ok(wc18.host && wc18.entrants.includes(wc18.host));
+  const seniorBefore = lg.nations[wc18.entrants[0]].points;
+  for (let g = 0; g < 400 && wc18.status !== 'done'; g++) simulate(lg, 'day', wc18.id);
+  assert.equal(wc18.status, 'done');
+  const champ = wc18.placements[0];
+  assert.ok(lg.youth.U18.nations[champ].bonuses.length >= 1, 'youth bonus on the youth team');
+  assert.ok(!lg.nations[champ].bonuses.some(b => b.comp === wc18.id), 'no senior bonus for a youth title');
+  assert.ok(lg.youth.U18.rankHistory.some(h => h.label.includes('U-18')), 'youth ranking release');
+  assert.ok(!lg.rankHistory.some(h => h.label.includes('U-18')), 'not in the senior ranking history');
+  const { playedGames: pg } = await import('../js/engine/records.js');
+  assert.equal(pg(lg, (c) => c.id === wc18.id).length, 0, 'youth games kept out of senior records');
+  for (let g = 0; g < 4000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  advanceYear(lg);
+  const confs = yearCompetitions(lg).filter(c => c.type === 'u18conf');
+  assert.equal(confs.length, 4, 'U18 confederation championships in 2022');
+  assert.ok(confs.every(c => c.host && c.entrants.includes(c.host)));
+  for (let g = 0; g < 4000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  advanceYear(lg);
+  const wc23 = findCompetition(lg, '2023-U18WC');
+  const pa = confs.find(c => c.confed === 'PA');
+  for (const x of pa.placements.filter(c => c !== wc23.host).slice(0, 4)) assert.ok(wc23.entrants.includes(x), 'PA youth places');
+  // Feed: a strong U18 group of three years ago lifts a senior ceiling.
+  const code = 'NED';
+  const t18 = lg.youth.U18.nations[code];
+  t18.hist[lg.year - 3] = 95;
+  const before = lg.nations[code].potential;
+  Y.developYouth(lg);
+  assert.ok(lg.nations[code].potential > before, 'youth feed lifts the senior ceiling');
+  lg.settings.youthFeed = 'off';
+  const b2 = lg.nations[code].potential;
+  Y.developYouth(lg);
+  assert.equal(lg.nations[code].potential, b2, 'feed off');
+  console.log('youth OK');
 }
