@@ -105,6 +105,10 @@ with sync_playwright() as p:
     go(pg, "matches"); pg.wait_for_selector(".mr")
     shot(pg, "02-matches", False)
     assert pg.locator(".mr .mr-rec").count() >= 2, "event records shown in the Match Centre"
+    pg.locator(".mr button:text-is('Report')").first.click(); pg.wait_for_selector("dialog .h2h-rec")
+    assert "all-time" in pg.inner_text("dialog .h2h-rec").lower(), "head-to-head record in the report"
+    shot(pg, "02b-report-h2h")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     pg.locator(".mr .mr-rec").first.click(); pg.wait_for_selector(".tabs button.active")
     assert pg.inner_text(".tabs button.active").upper() in ("TABLE", "GROUPS"), "record opens the standings"
     go(pg, "matches")

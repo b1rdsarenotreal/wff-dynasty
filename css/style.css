@@ -570,3 +570,13 @@ tr.unranked td { opacity: .8; }
 .mr-rec { font: 600 12px/1 var(--display); letter-spacing: .03em; color: var(--muted); background: color-mix(in srgb, var(--line) 55%, transparent); border-radius: 5px; padding: 3px 6px; white-space: nowrap; }
 a.mr-rec { text-decoration: none; cursor: pointer; transition: background .12s, color .12s, box-shadow .12s; }
 a.mr-rec:hover, a.mr-rec:focus-visible { background: var(--ec, #444); color: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ec, #444) 35%, transparent); }
+
+/* Head-to-head record in the match report */
+.h2h-rec { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.h2h-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.h2h-side.right { justify-content: flex-end; }
+.h2h-side b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h2h-side em { font: 700 28px/1 var(--display); font-style: normal; color: var(--muted); }
+.h2h-side.lead em { color: var(--ink, #16133d); }
+.h2h-mid { display: flex; flex-direction: column; align-items: center; font-size: 13px; text-align: center; }
+.h2h-mid small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }

@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261208121110';
-import { rankingTable } from './engine/rankings.js?v=20261208121110';
-import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261208121110';
-import { winProbability } from './engine/sim.js?v=20261208121110';
-import { formatTime } from './engine/time.js?v=20261208121110';
-import { FLAGS } from './flags.js?v=20261208121110';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261208193844';
+import { rankingTable } from './engine/rankings.js?v=20261208193844';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261208193844';
+import { winProbability } from './engine/sim.js?v=20261208193844';
+import { formatTime } from './engine/time.js?v=20261208193844';
+import { FLAGS } from './flags.js?v=20261208193844';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });

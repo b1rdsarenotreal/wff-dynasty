@@ -1,15 +1,15 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, welcomeNation, completeEntry, estimateMissingHE,
-} from './engine/league.js?v=20261208121110';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208121110';
-import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208121110';
-import { refreshAllPoints } from './engine/rankings.js?v=20261208121110';
-import { playedGames, teamView } from './engine/records.js?v=20261208121110';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208121110';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208121110';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208121110';
-import * as P from './pages.js?v=20261208121110';
+} from './engine/league.js?v=20261208193844';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208193844';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208193844';
+import { refreshAllPoints } from './engine/rankings.js?v=20261208193844';
+import { playedGames, teamView } from './engine/records.js?v=20261208193844';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208193844';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208193844';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208193844';
+import * as P from './pages.js?v=20261208193844';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -170,7 +170,8 @@ function openReport(id) {
   const r = m.result;
   const aw = r && r.away > r.home;
   const side = (code, win) => `<div class="rp-side ${r ? (win ? 'win' : 'loss') : ''}">${flag(code, 96)}<a class="team-link" href="#nation-${code}">${esc(N(code).name)}</a><small>World No. ${worldRank(code)}</small></div>`;
-  const prev = playedGames(L, (cc, mm) => mm !== m && ((mm.away === m.away && mm.home === m.home) || (mm.away === m.home && mm.home === m.away))).slice(-5).reverse();
+  const meetings = playedGames(L, (cc, mm) => (mm.away === m.away && mm.home === m.home) || (mm.away === m.home && mm.home === m.away));
+  const prev = meetings.filter(g => g.match !== m).slice(-5).reverse();
   let body;
   if (r) {
     const q = Math.max(7, r.innings);
@@ -200,7 +201,12 @@ function openReport(id) {
       </tbody></table></div>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-act="add-inning">+ Extra inning</button><button class="btn sm" data-act="estimate-he" data-id="${m.id}">Estimate H &amp; E</button><label class="field inline">Innings, if no line score <input id="r-inn" type="number" min="1" placeholder="7" style="width:4em"></label></div>`;
   }
-  const h2h = prev.length ? `<h3 style="margin-top:16px">Previous meetings</h3><div class="prev-list">${prev.map(g => { const t = teamView(g.match, m.away); return `<a href="#" data-act="box" data-id="${g.match.id}"><span class="muted">${g.comp.year} ${esc(g.comp.short)}</span><span>${esc(m.away)} ${t.f}–${t.a} ${esc(m.home)}</span></a>`; }).join('')}</div>` : '';
+  // All-time record between the two (every meeting, this one included once it's played).
+  const tally = meetings.reduce((t, g) => { const v = teamView(g.match, m.away); v.won ? t.a++ : t.h++; t.rfA += v.f; t.rfH += v.a; return t; }, { a: 0, h: 0, rfA: 0, rfH: 0 });
+  const last5 = meetings.slice(-5).reduce((t, g) => (teamView(g.match, m.away).won ? t.a++ : t.h++, t), { a: 0, h: 0 });
+  const recLine = meetings.length ? `<div class="h2h-rec"><span class="h2h-side ${tally.a > tally.h ? 'lead' : ''}">${flag(m.away, 22)}<b>${esc(N(m.away).name)}</b><em>${tally.a}</em></span><span class="h2h-mid"><small>All-time</small>${meetings.length} meeting${meetings.length === 1 ? '' : 's'}${meetings.length > 5 ? ` · last 5: ${last5.a}–${last5.h}` : ''}<small>Runs ${tally.rfA}–${tally.rfH}</small></span><span class="h2h-side right ${tally.h > tally.a ? 'lead' : ''}"><em>${tally.h}</em><b>${esc(N(m.home).name)}</b>${flag(m.home, 22)}</span></div>` : '';
+  const h2h = meetings.length ? `<h3 style="margin-top:16px">Head-to-head</h3>${recLine}${prev.length ? `<h4 class="muted" style="margin:10px 0 4px">Previous meetings</h4>` : ''}`
+    + (prev.length ? `<div class="prev-list">${prev.map(g => { const t = teamView(g.match, m.away); return `<a href="#" data-act="box" data-id="${g.match.id}"><span class="muted">${g.comp.year} ${esc(g.comp.short)}</span><span>${esc(m.away)} ${t.f}–${t.a} ${esc(m.home)}</span></a>`; }).join('')}</div>` : '') : '';
   const locked = isLocked(c, m);
   modal.innerHTML = `
     <div class="modal-head" style="--ec:var(--board)">${eventBadge(c)}<h2>${esc(compLabel(c))} · ${esc(m.stage)}</h2><button class="btn sm" data-act="close-modal">Close ✕</button></div>
@@ -513,7 +519,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261208121110');
+        S.world = await import('./world.js?v=20261208193844');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
