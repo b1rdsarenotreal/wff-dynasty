@@ -7,10 +7,10 @@
 // the youth teams (falling back to the senior nation for name, flag, city…) and
 // whose ranking history is the age group's own, so the same draw, simulation,
 // ranking and rating code serves seniors and juniors alike.
-import { makeCompetition, playoffPlan } from './tournament.js?v=20261208230721';
-import { rankingTable, initialPoints, START_BASE, fitSeed, refreshPoints, refreshAllPoints, snapshotRankings } from './rankings.js?v=20261208230721';
-import { normal, pick } from './rng.js?v=20261208230721';
-import { majorFormat } from './league.js?v=20261208230721';
+import { makeCompetition, playoffPlan } from './tournament.js?v=20261208231151';
+import { rankingTable, initialPoints, START_BASE, fitSeed, refreshPoints, refreshAllPoints, snapshotRankings } from './rankings.js?v=20261208231151';
+import { normal, pick } from './rng.js?v=20261208231151';
+import { majorFormat } from './league.js?v=20261208231151';
 
 export const AGES = ['U18', 'U15'];
 export const YOUTH_TYPES = { u18wc: 'U18', u15wc: 'U15', u18conf: 'U18', u15conf: 'U15', u18confqual: 'U18', u15confqual: 'U15' };

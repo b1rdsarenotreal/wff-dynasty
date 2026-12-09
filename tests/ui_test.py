@@ -308,6 +308,13 @@ with sync_playwright() as p:
     pg.click(".tabs >> text=Qualification"); pg.wait_for_selector("text=How the field is made")
     assert "Qualification for the 2023 U-18 World Cup" in pg.inner_text("#app")
     shot(pg, "25b-youth-confed-qual")
+    # One history page per confederation for each youth event
+    go(pg, "family-u18conf"); pg.click("a.fam[href='#family-u18conf-PA']"); pg.wait_for_selector("h1 >> text=PAFC U-18 Championship")
+    assert "Roll of honour" in pg.inner_text("#app") and "2022" in pg.inner_text("#app")
+    assert pg.locator("a.chip[href='#family-u18conf-EU']").count() == 1, "links to the other confederations"
+    shot(pg, "25c-youth-confed-history")
+    go(pg, "c-2022-U15CF-EU"); assert pg.locator(".fb-kicker a[href='#family-u15conf-EU']").count() == 1, "championship links to its own history"
+    go(pg, "family-u18confqual-PA"); pg.wait_for_selector("h1 >> text=PAFC U-18 Qualifiers")
     go(pg, "c-2022-U18CQ-PA"); assert "PAFC U-18 Championship" in pg.inner_text("#app"), "youth qualifier names its championship"
     pg.click(".clock >> text=Begin 2023")
     go(pg, "home"); shot(pg, "26-overview-2023", False)
