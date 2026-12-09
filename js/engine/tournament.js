@@ -1,9 +1,9 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { leagueFor } from './youth.js?v=20261208224725';
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208224725';
-import { applyForm, revertForm } from './form.js?v=20261208224725';
-import { shuffle } from './rng.js?v=20261208224725';
+import { leagueFor } from './youth.js?v=20261208225626';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208225626';
+import { applyForm, revertForm } from './form.js?v=20261208225626';
+import { shuffle } from './rng.js?v=20261208225626';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -12,6 +12,8 @@ export const RELEASE_GROUPS = {
   confedqual: 'Confederation Qualifiers',
   ccqual: 'Challenger Cup Qualifiers',
   confedcup: 'Confederation Cups',
+  u18confqual: 'U-18 Championship Qualifiers',
+  u15confqual: 'U-15 Championship Qualifiers',
 };
 
 export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null, places = 0, lazy = null, direct = null, directBy = null, directFrom = null }) {

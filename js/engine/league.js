@@ -1,11 +1,11 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208224725';
-import { ensureYouth, youthEvents, developYouth, youthYearEnd, youthHostDecisions, setYouthHost, leagueFor, isYouth, youthView, AGES } from './youth.js?v=20261208224725';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208224725';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208224725';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208224725';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208224725';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208225626';
+import { resolveYouth, ensureYouth, youthEvents, developYouth, youthYearEnd, youthHostDecisions, setYouthHost, leagueFor, isYouth, youthView, AGES } from './youth.js?v=20261208225626';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208225626';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208225626';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208225626';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208225626';
 
 export const SAVE_VERSION = 2;
 
@@ -614,7 +614,7 @@ export function qualifyFor(league, key, host) {
 
 /** Entrants decided just before the draw: Challenger Cup and Last-Chance Qualifier. */
 export function resolveEntrants(league, comp) {
-  if (isYouth(comp)) return; // youth fields are set when the event is made (or its host chosen)
+  if (isYouth(comp)) return resolveYouth(league, comp); // youth fields: set when made, or after the youth qualifiers
   if (!comp.lazy || comp.entrantsResolved) return;
   const y = comp.year;
   if (comp.lazy === 'cc') {
@@ -845,7 +845,7 @@ export function nextDay(league, compId = null) {
 /** Whether an event's field can be settled now (earlier events it depends on are finished). */
 export function entrantsReady(league, comp) {
   if (!comp.lazy || comp.entrantsResolved) return true;
-  return !yearCompetitions(league, comp.year).some(c => c !== comp && c.start < comp.start && c.status !== 'done' && (comp.lazy === 'lcq' ? c.type === 'confed' : comp.lazy === 'cf' ? c.type === 'confedqual' && c.confed === comp.confed : c.type === 'ccqual' || c.type === 'confedcup'));
+  return !yearCompetitions(league, comp.year).some(c => c !== comp && c.start < comp.start && c.status !== 'done' && (comp.lazy === 'lcq' ? c.type === 'confed' : comp.lazy === 'cf' ? c.type === 'confedqual' && c.confed === comp.confed : comp.lazy === 'ycf' ? c.qualifiesFor === comp.id : c.type === 'ccqual' || c.type === 'confedcup'));
 }
 
 /**

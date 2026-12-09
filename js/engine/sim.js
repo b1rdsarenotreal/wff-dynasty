@@ -1,7 +1,7 @@
 // Inning-by-inning fastpitch game simulation.
 // 7 innings, international tiebreaker (runner on 2nd) from the 8th,
 // WBSC run-ahead rule: 20 after 3, 15 after 4, 7 after 5+.
-import { rand, randInt, normal, poisson } from './rng.js?v=20261208224725';
+import { rand, randInt, normal, poisson } from './rng.js?v=20261208225626';
 
 export const REGULATION = 7;
 

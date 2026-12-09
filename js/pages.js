@@ -2,19 +2,19 @@
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
   isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, hostDecisions, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261208224725';
-import { youthView, youthTeam, youthRanking, incomingTalent, youthHostDecisions } from './engine/youth.js?v=20261208224725';
-import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208224725';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208224725';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208224725';
+} from './engine/league.js?v=20261208225626';
+import { youthView, youthTeam, youthRanking, incomingTalent, youthHostDecisions } from './engine/youth.js?v=20261208225626';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208225626';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208225626';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208225626';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form, ordinal,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261208224725';
+} from './engine/records.js?v=20261208225626';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261208224725';
+} from './ui.js?v=20261208225626';
 
 let L, S;
 export function bindViews(league, state) {
@@ -73,7 +73,7 @@ function prevRelease() {
 function formPills(code, n = 5) {
   return `<span class="form">${form(L, code, n).map(f => `<i class="${f.won ? 'w' : 'l'}" title="${f.won ? 'W' : 'L'} ${f.f}-${f.a} vs ${esc(N(f.opp).name)}">${f.won ? 'W' : 'L'}</i>`).join('') || '<span class="muted small">—</span>'}</span>`;
 }
-const nextOf = { u18wc: y => (y % 2 ? y + 2 : y + 1), u15wc: y => (y % 2 ? y + 2 : y + 1), u18conf: y => (y % 2 ? y + 1 : y + 2), u15conf: y => (y % 2 ? y + 1 : y + 2), confedcup: y => y + 1, lcq: y => (y % 2 ? y + 2 : y + 1), confedqual: y => (y % 2 ? y + 1 : y + 2), ccqual: y => y + 1, olympics: y => y + (4 - (y % 4) || 4), worldcup: y => y + ((6 - (y % 4)) % 4 || 4), confed: y => (y % 2 ? y + 2 : y + 1), nationsleague: y => y + 1, challenger: y => y + 1 };
+const nextOf = { u18wc: y => (y % 2 ? y + 2 : y + 1), u15wc: y => (y % 2 ? y + 2 : y + 1), u18conf: y => (y % 2 ? y + 1 : y + 2), u15conf: y => (y % 2 ? y + 1 : y + 2), u18confqual: y => (y % 2 ? y + 1 : y + 2), u15confqual: y => (y % 2 ? y + 1 : y + 2), confedcup: y => y + 1, lcq: y => (y % 2 ? y + 2 : y + 1), confedqual: y => (y % 2 ? y + 1 : y + 2), ccqual: y => y + 1, olympics: y => y + (4 - (y % 4) || 4), worldcup: y => y + ((6 - (y % 4)) % 4 || 4), confed: y => (y % 2 ? y + 2 : y + 1), nationsleague: y => y + 1, challenger: y => y + 1 };
 
 // ======================= OVERVIEW =======================
 export function home() {
@@ -258,7 +258,7 @@ export function competitions() {
   <h2 style="margin-top:26px">Youth competitions</h2>
   <div class="fam-grid" style="margin-top:0">${FAMILIES.filter(f => f.youth).map(f => familyCard(f)).join('')}</div>
   <h2 style="margin-top:26px">Qualifying competitions</h2>
-  <div class="fam-grid" style="margin-top:0">${FAMILIES.filter(f => f.qual).map(f => familyCard(f)).join('')}</div>`;
+  <div class="fam-grid" style="margin-top:0">${FAMILIES.filter(f => f.qual && !f.youth).map(f => familyCard(f)).join('')}</div>`;
 }
 
 function familyCard(f) {
@@ -1286,6 +1286,10 @@ export function office() {
     <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
     <label class="check"><input type="checkbox" id="st-askyouth" ${s.askYouthHosts ? 'checked' : ''}> Ask me to choose youth (U-18, U-15) hosts too (otherwise they're drawn at random from every member)</label>
     <label class="field" style="max-width:420px">Youth feed into senior teams<select id="st-youthfeed">${[['off', 'Off'], ['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']].map(([v, t]) => `<option value="${v}" ${(s.youthFeed ?? 'normal') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="row" style="align-items:flex-end"><label class="field">Youth championship field<input type="number" id="st-yconf" min="4" max="24" value="${s.youthConfSize ?? 12}" style="width:5em"></label>
+      <label class="field">Automatic places (host included)<input type="number" id="st-ydirect" min="1" max="24" value="${s.youthConfDirect ?? 8}" style="width:5em"></label>
+      <label class="field">Youth qualifying<select id="st-yqual"><option value="groups" ${s.youthQualFormat !== 'playoffs' ? 'selected' : ''}>Groups</option><option value="playoffs" ${s.youthQualFormat === 'playoffs' ? 'selected' : ''}>Groups, then playoffs</option></select></label></div>
+    <p class="small muted" style="margin-top:2px">Every even year the host and the best-ranked youth teams go straight to each U-18 and U-15 confederation championship; the rest of the confederation plays qualifying groups about four weeks before it, each group at its top seed's home, for the remaining places. Changes apply from the next even year's events.</p>
     <label class="check"><input type="checkbox" id="st-askhosts" ${s.askHosts !== false ? 'checked' : ''}> Ask me to choose each confederation championship's host before its qualifying begins (otherwise the federation picks)</label>
     <label class="check"><input type="checkbox" id="st-dyn" ${s.dynamicRatings !== false ? 'checked' : ''}> Results move ratings during the season (beating stronger nations or scoring big lifts a nation; upsets and heavy defeats drop it, with a little luck either way)</label>
     <label class="field" style="margin-left:28px;max-width:220px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>

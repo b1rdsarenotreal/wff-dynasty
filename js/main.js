@@ -1,16 +1,16 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, welcomeNation, setConfedHost, confedQualPlan, completeEntry, estimateMissingHE,
-} from './engine/league.js?v=20261208224725';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208224725';
-import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208224725';
-import { refreshAllPoints, rankingTable } from './engine/rankings.js?v=20261208224725';
-import { playedGames, teamView, ordinal } from './engine/records.js?v=20261208224725';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208224725';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208224725';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208224725';
-import { youthRanking, setYouthHost } from './engine/youth.js?v=20261208224725';
-import * as P from './pages.js?v=20261208224725';
+} from './engine/league.js?v=20261208225626';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208225626';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208225626';
+import { refreshAllPoints, rankingTable } from './engine/rankings.js?v=20261208225626';
+import { playedGames, teamView, ordinal } from './engine/records.js?v=20261208225626';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208225626';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208225626';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208225626';
+import { youthRanking, setYouthHost } from './engine/youth.js?v=20261208225626';
+import * as P from './pages.js?v=20261208225626';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -607,7 +607,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261208224725');
+        S.world = await import('./world.js?v=20261208225626');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -693,6 +693,9 @@ const actions = {
     L.settings.askHosts = document.getElementById('st-askhosts').checked;
     L.settings.askYouthHosts = document.getElementById('st-askyouth').checked;
     L.settings.youthFeed = document.getElementById('st-youthfeed').value;
+    L.settings.youthConfSize = Math.max(4, Math.min(24, +val('st-yconf') || 12));
+    L.settings.youthConfDirect = Math.max(1, Math.min(L.settings.youthConfSize, +val('st-ydirect') || 8));
+    L.settings.youthQualFormat = document.getElementById('st-yqual').value === 'playoffs' ? 'playoffs' : 'groups';
     L.settings.formSpeed = +document.getElementById('st-formspeed').value || 1;
     let nl = Math.max(8, Math.min(16, +val('st-nl') || 12));
     nl = Math.round(nl / 4) * 4; // pool weeks need a multiple of four

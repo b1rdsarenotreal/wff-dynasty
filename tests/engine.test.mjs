@@ -773,6 +773,22 @@ console.log('OK');
   const confs = yearCompetitions(lg).filter(c => c.type === 'u18conf');
   assert.equal(confs.length, 4, 'U18 confederation championships in 2022');
   assert.ok(confs.every(c => c.host && c.entrants.includes(c.host)));
+  // Same-spring youth qualifying: host + best-ranked go straight in, the rest qualify about four weeks before.
+  const quals = yearCompetitions(lg).filter(c => c.type === 'u18confqual');
+  assert.ok(quals.length >= 1, 'youth qualifiers exist');
+  for (const q of quals) {
+    const ch = findCompetition(lg, q.qualifiesFor);
+    assert.equal(ch.lazy, 'ycf');
+    assert.ok(q.start < ch.start && !q.entrants.includes(ch.host), 'host skips qualifying');
+    assert.ok(ch.direct.includes(ch.host) && ch.direct.length === 8);
+    assert.ok(!q.entrants.some(c => ch.direct.includes(c)));
+  }
+  const q0 = quals[0];
+  const ch0 = findCompetition(lg, q0.qualifiesFor);
+  for (let g = 0; g < 4000 && ch0.status === 'scheduled'; g++) simulate(lg, 'day');
+  assert.equal(q0.status, 'done');
+  assert.equal(ch0.entrants.length, 12, 'championship filled');
+  for (const x of q0.qualified) assert.ok(ch0.entrants.includes(x), 'qualifiers go through');
   for (let g = 0; g < 4000 && !yearComplete(lg); g++) simulate(lg, 'season');
   advanceYear(lg);
   const wc23 = findCompetition(lg, '2023-U18WC');

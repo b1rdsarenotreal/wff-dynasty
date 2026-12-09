@@ -1,5 +1,5 @@
 // Derived history: season summaries, head-to-head, titles and the record book.
-import { winnerOf } from './tournament.js?v=20261208224725';
+import { winnerOf } from './tournament.js?v=20261208225626';
 
 const PLACE_TEXT = ['Champion', 'Runner-up', 'Third', 'Fourth'];
 
@@ -189,6 +189,8 @@ export const FAMILIES = [
   { key: 'u15wc', name: 'WFF U-15 World Cup', short: 'U-15 World Cup', every: 'Every odd year', youth: true },
   { key: 'u18conf', name: 'U-18 Confederation Championships', short: 'U-18 Confed Championships', every: 'Every even year', youth: true },
   { key: 'u15conf', name: 'U-15 Confederation Championships', short: 'U-15 Confed Championships', every: 'Every even year', youth: true },
+  { key: 'u18confqual', name: 'U-18 Championship Qualifiers', short: 'U-18 Qualifiers', every: 'Even years, in spring', youth: true, qual: true },
+  { key: 'u15confqual', name: 'U-15 Championship Qualifiers', short: 'U-15 Qualifiers', every: 'Even years, in spring', youth: true, qual: true },
   { key: 'ccqual', name: 'Challenger Cup Qualifiers', short: 'Challenger Cup Qualifiers', every: 'Every spring', qual: true },
 ];
 const TITLE_TYPES = ['olympics', 'worldcup', 'nationsleague', 'confed', 'challenger'];

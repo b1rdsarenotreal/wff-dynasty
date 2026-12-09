@@ -1,10 +1,10 @@
 // Shared UI pieces: flags, team links, match rows, brackets, charts, timeline.
-import { dayDate, dayLabel, overall } from './engine/league.js?v=20261208224725';
-import { rankingTable } from './engine/rankings.js?v=20261208224725';
-import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261208224725';
-import { winProbability } from './engine/sim.js?v=20261208224725';
-import { formatTime } from './engine/time.js?v=20261208224725';
-import { FLAGS } from './flags.js?v=20261208224725';
+import { dayDate, dayLabel, overall } from './engine/league.js?v=20261208225626';
+import { rankingTable } from './engine/rankings.js?v=20261208225626';
+import { winnerOf, koRoundDay } from './engine/tournament.js?v=20261208225626';
+import { winProbability } from './engine/sim.js?v=20261208225626';
+import { formatTime } from './engine/time.js?v=20261208225626';
+import { FLAGS } from './flags.js?v=20261208225626';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (x, d = 0) => (x ?? 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -13,12 +13,12 @@ export const signed = (x, d = 2) => (x > 0 ? '+' : x < 0 ? '−' : '±') + fmt(M
 export const EVENT_COLORS = {
   olympics: '#b8860b', worldcup: '#6a1b9a', nationsleague: '#1e5bd8', challenger: '#0f8a7a', confed: '#c4452a', friendly: '#6b6f86',
   lcq: '#8e3b8e', confedqual: '#a3553a', ccqual: '#3d7f75', confedcup: '#2f7d5b',
-  u18wc: '#d6336c', u15wc: '#e8590c', u18conf: '#c2255c', u15conf: '#d9480f',
+  u18wc: '#d6336c', u15wc: '#e8590c', u18conf: '#c2255c', u15conf: '#d9480f', u18confqual: '#a61e4d', u15confqual: '#c2410c',
 };
 export const EVENT_LABEL = {
   olympics: 'Olympics', worldcup: 'World Cup', nationsleague: 'Nations League', challenger: 'Challenger Cup', confed: 'Confed', friendly: 'Friendly',
   lcq: 'Last-Chance Q', confedqual: 'Confed Qualifier', ccqual: 'CC Qualifier', confedcup: 'Confed Cup',
-  u18wc: 'U-18 World Cup', u15wc: 'U-15 World Cup', u18conf: 'U-18 Confed', u15conf: 'U-15 Confed',
+  u18wc: 'U-18 World Cup', u15wc: 'U-15 World Cup', u18conf: 'U-18 Confed', u15conf: 'U-15 Confed', u18confqual: 'U-18 Qualifiers', u15confqual: 'U-15 Qualifiers',
 };
 const CONFED_COLORS = { PA: '#c4452a', EU: '#2a5bd7', AO: '#c98a00', AF: '#1f8f4e' };
 export function confedColor(id) {
@@ -118,11 +118,12 @@ export function compLabel(comp) {
   if (comp.type === 'ccqual') return `Challenger Cup qualifying · ${cfShort(comp)}`;
   if (comp.type === 'confedcup') return `${cfShort(comp)} Confederation Cup · Division ${'ABCDEFGHIJ'[comp.division] || comp.division + 1}`;
   if (comp.type === 'lcq') return 'Last-Chance Qualifier';
+  if (comp.type === 'u18confqual' || comp.type === 'u15confqual') return `${cfShort(comp)} ${comp.type === 'u18confqual' ? 'U-18' : 'U-15'} Qualifiers`;
   if (comp.type === 'u18conf' || comp.type === 'u15conf') return `${cfShort(comp)} ${comp.type === 'u18conf' ? 'U-18' : 'U-15'} Championship`;
   return EVENT_LABEL[comp.type];
 }
 export function eventBadge(comp) {
-  const youth = { u18wc: 'U18 WC', u15wc: 'U15 WC', u18conf: `${cfShort(comp)} U18`, u15conf: `${cfShort(comp)} U15` }[comp.type];
+  const youth = { u18wc: 'U18 WC', u15wc: 'U15 WC', u18conf: `${cfShort(comp)} U18`, u15conf: `${cfShort(comp)} U15`, u18confqual: `${cfShort(comp)} U18 Q`, u15confqual: `${cfShort(comp)} U15 Q` }[comp.type];
   const label = youth ? youth : comp.type === 'confed' ? cfShort(comp) : comp.type === 'confedqual' ? `${cfShort(comp)} Qual.` : comp.type === 'ccqual' ? `CC Qual. ${cfShort(comp)}` : comp.type === 'confedcup' ? `${cfShort(comp)} Cup ${'ABCDEFGHIJ'[comp.division] || ''}` : EVENT_LABEL[comp.type];
   return `<span class="ev-badge" style="--ec:${EVENT_COLORS[comp.type]}">${esc(label)}</span>`;
 }

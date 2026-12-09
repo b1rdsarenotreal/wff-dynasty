@@ -7,13 +7,13 @@
 // the youth teams (falling back to the senior nation for name, flag, city…) and
 // whose ranking history is the age group's own, so the same draw, simulation,
 // ranking and rating code serves seniors and juniors alike.
-import { makeCompetition } from './tournament.js?v=20261208224725';
-import { rankingTable, initialPoints, START_BASE, fitSeed, refreshPoints, refreshAllPoints, snapshotRankings } from './rankings.js?v=20261208224725';
-import { normal, pick } from './rng.js?v=20261208224725';
-import { majorFormat } from './league.js?v=20261208224725';
+import { makeCompetition, playoffPlan } from './tournament.js?v=20261208225626';
+import { rankingTable, initialPoints, START_BASE, fitSeed, refreshPoints, refreshAllPoints, snapshotRankings } from './rankings.js?v=20261208225626';
+import { normal, pick } from './rng.js?v=20261208225626';
+import { majorFormat } from './league.js?v=20261208225626';
 
 export const AGES = ['U18', 'U15'];
-export const YOUTH_TYPES = { u18wc: 'U18', u15wc: 'U15', u18conf: 'U18', u15conf: 'U15' };
+export const YOUTH_TYPES = { u18wc: 'U18', u15wc: 'U15', u18conf: 'U18', u15conf: 'U15', u18confqual: 'U18', u15confqual: 'U15' };
 export const ageOf = comp => comp && (comp.age || YOUTH_TYPES[comp.type]) || null;
 export const isYouth = comp => !!ageOf(comp);
 
@@ -140,16 +140,24 @@ export function youthEvents(league, y) {
         if (table.length < 4) return;
         const size = Math.min(table.length, s.youthConfSize ?? 12);
         const host = ask ? null : randomHost(league, table, lastHost(league, type, id));
-        let entrants = table.slice(0, size);
-        if (host && !entrants.includes(host)) entrants = [host, ...entrants.slice(0, size - 1)];
         const start = a + Math.round((i * Math.max(0, b - a - 8)) / Math.max(1, ids.length - 1));
+        // Automatic places: the host and the best-ranked youth teams; everyone else qualifies the same spring.
+        const nDirect = Math.min(size, Math.max(1, s.youthConfDirect ?? 8));
+        const direct = host ? [host] : [];
+        for (const c of table) { if (direct.length >= nDirect) break; if (!direct.includes(c)) direct.push(c); }
+        const pool = table.filter(c => !direct.includes(c));
+        const places = Math.min(pool.length, size - direct.length);
+        const qual = places > 0 && pool.length > places && pool.length >= 3;
         const c = makeCompetition({
           id: `${y}-${age}CF-${id}`, type, name: `${y} ${cf.short} ${NAMES[age]} Championship`, short: `${cf.short} ${NAMES[age]}`, year: y,
-          confed: id, host, city: host ? league.nations[host].city : null, start, entrants, format: { ...majorFormat(entrants.length), classification: false },
-          qualifiesFor: `${y + 1}-${age}WC`,
+          confed: id, host, city: host ? league.nations[host].city : null, start, entrants: qual ? direct.slice() : table.slice(0, size),
+          format: { ...majorFormat(size), classification: false },
+          qualifiesFor: `${y + 1}-${age}WC`, lazy: qual ? 'ycf' : null, direct: qual ? direct.slice() : null,
         });
         c.age = age;
+        c.fieldSize = size;
         if (!host) c.hostPending = true;
+        if (qual) out.push(youthQualifier(league, { age, cf, y, pool, places, direct, start: start - 28 }));
         out.push(c);
       });
     }
@@ -171,6 +179,35 @@ export function youthEvents(league, y) {
     }
   }
   return out;
+}
+
+/** Same-spring youth qualifying: groups (each at its top-ranked team's home), optionally then playoffs. */
+function youthQualifier(league, { age, cf, y, pool, places, direct, start }) {
+  const playoffs = league.settings.youthQualFormat === 'playoffs';
+  const groups = Math.max(1, Math.min(Math.round(pool.length / 4), Math.floor(pool.length / 3)));
+  const q = makeCompetition({
+    id: `${y}-${age}CQ-${cf.id}`, type: age === 'U18' ? 'u18confqual' : 'u15confqual', name: `${y} ${cf.short} ${NAMES[age]} Championship Qualifiers`,
+    short: `${cf.short} ${NAMES[age]} Qualifiers`, year: y, confed: cf.id, start, entrants: pool, direct: direct.slice(),
+    format: { groups, koSize: 0, thirdPlace: false, groupHosts: true, ...(playoffs && playoffPlan(places, groups).left ? { playoffs: true } : {}) },
+    places, qualifiesFor: `${y}-${age}CF-${cf.id}`, directBy: Object.fromEntries(direct.map(c => [c, { by: 'rank' }])),
+  });
+  q.age = age;
+  return q;
+}
+
+/** A youth championship's field once its qualifiers are done: automatic places, then the qualifiers. */
+export function resolveYouth(league, comp) {
+  if (comp.lazy !== 'ycf' || comp.entrantsResolved) return;
+  const q = league.competitions.find(c => c.qualifiesFor === comp.id && c.status === 'done');
+  if (!q) return;
+  const size = comp.fieldSize || comp.direct.length + q.places;
+  const ent = [...comp.direct, ...(q.qualified || []).filter(c => !comp.direct.includes(c))];
+  for (const n of youthRanking(league, ageOf(comp), comp.confed)) {
+    if (ent.length >= size) break;
+    if (!ent.includes(n.code) && !league.nations[n.code].provisional) ent.push(n.code);
+  }
+  comp.entrants = ent.slice(0, size);
+  comp.entrantsResolved = true;
 }
 
 /** Youth World Cup field: the host, then each confederation's places from last year's
@@ -196,7 +233,11 @@ export function youthWCField(league, c) {
 /** Youth events still waiting for a host (only when you've asked to pick them). */
 export function youthHostDecisions(league) {
   return league.competitions.filter(c => isYouth(c) && c.year === league.year && c.hostPending && c.status === 'scheduled')
-    .map(c => ({ youth: true, comp: c.id, by: c.start, cf: c.confed || null, year: c.year, name: c.name }));
+    .map(c => {
+      // A championship's host is named before its qualifiers start (the host plays in the championship).
+      const q = league.competitions.find(x => x.qualifiesFor === c.id && x.status === 'scheduled');
+      return { youth: true, comp: c.id, by: q ? q.start : c.start, cf: c.confed || null, year: c.year, name: c.name };
+    });
 }
 
 /** Name a youth event's host ('auto' picks at random). The host always plays. */
@@ -210,10 +251,28 @@ export function setYouthHost(league, compId, code) {
   c.hostPending = false;
   if (c.status === 'scheduled' && !c.matches.length) {
     if (c.type.endsWith('wc')) c.entrants = youthWCField(league, c);
-    else if (!c.entrants.includes(code)) c.entrants = [code, ...c.entrants.slice(0, c.entrants.length - 1)];
+    else if (c.lazy === 'ycf' && !c.entrantsResolved) {
+      // The host takes an automatic place: out of the qualifiers (if they haven't started), into the field.
+      const q = league.competitions.find(x => x.qualifiesFor === c.id);
+      if (!c.direct.includes(code) && q && q.status === 'scheduled' && !q.matches.some(m => m.result)) {
+        const dropped = c.direct[c.direct.length - 1];
+        c.direct = [code, ...c.direct.slice(0, c.direct.length - 1)];
+        q.entrants = [...q.entrants.filter(x => x !== code), dropped];
+        q.entrants.sort((a, b) => ranksIn(league, c, a) - ranksIn(league, c, b));
+        q.direct = c.direct.slice();
+        q.directBy = Object.fromEntries(c.direct.map(x => [x, { by: x === code ? 'host' : 'rank' }]));
+        q.draw = null;
+      } else if (q?.directBy && c.direct.includes(code)) q.directBy[code] = { by: 'host' };
+      c.entrants = c.direct.slice();
+    } else if (!c.entrants.includes(code)) c.entrants = [code, ...c.entrants.slice(0, c.entrants.length - 1)];
     c.draw = null;
   }
   return code;
+}
+
+function ranksIn(league, c, code) {
+  const i = youthRanking(league, ageOf(c), c.confed).findIndex(n => n.code === code);
+  return i < 0 ? 999 : i;
 }
 
 // ---------- ageing ----------
