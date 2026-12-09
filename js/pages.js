@@ -1,19 +1,19 @@
 // Page views for the federation. Each returns an HTML string for #app.
 import {
   yearCompetitions, findCompetition, ensureStarted, overall, nextDay, dayLabel, dayDate, yearComplete,
-  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
-} from './engine/league.js?v=20261208200339';
-import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208200339';
-import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208200339';
-import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208200339';
+  isConfedYear, isWorldCupYear, isOlympicYear, nationsInConfed, roadTo, entrantsReady, confedQualRules, confedQualPlan, lcqPlan, hostDecisions, divLetter, divisionSizes, cupDivSize, cupRules, majorKeys, majorOpen, majorComp, eventWindow, hostCity,
+} from './engine/league.js?v=20261208202458';
+import { rankingTable, BONUS_WEIGHTS, confedCoef, PROVISIONAL_GAMES } from './engine/rankings.js?v=20261208202458';
+import { groupStandings, canEdit, drawComplete, hasCeremony, poolWeekOffsets, NL_TRAVEL_DAYS, bracketSources, sourceLabel, defaultBracket, koLabel, playoffPlan, seriesScore, PLAYOFF_TRAVEL_DAYS } from './engine/tournament.js?v=20261208202458';
+import { scheduleDay, viewerZoneName } from './engine/time.js?v=20261208202458';
 import {
   headToHead, titles, recordBook, playedGames, record, finishText, teamView, FAMILIES, rankAt, rankStats, form, ordinal,
   tournamentRecord, titleHolders, appearances, weeksAtTop,
-} from './engine/records.js?v=20261208200339';
+} from './engine/records.js?v=20261208202458';
 import {
   esc, fmt, signed, flag, team, confBadge, eventBadge, statusBadge, moveArrow, matchRow, bracket, ratingBars,
   rankChart, teamColors, worldRank, confedColor, EVENT_COLORS, EVENT_LABEL, trophy, timeline, compLabel, dateBlock,
-} from './ui.js?v=20261208200339';
+} from './ui.js?v=20261208202458';
 
 let L, S;
 export function bindViews(league, state) {
@@ -89,8 +89,10 @@ export function home() {
   const recent = playedGames(L, c => c.year === y).slice(-6).reverse();
   const road = roadTo(L);
   const holders = titleHolders(L);
+  const decisions = hostDecisions(L);
   return `
   ${featureBanner(f)}
+  ${decisions.length ? `<section class="card decision"><div class="card-head"><h2>Hosts to choose</h2></div>${decisions.map(x => { const cf = L.confeds.find(c => c.id === x.cf); return `<div class="decision-row"><span>${confBadge(x.cf)} <b>${x.year} ${esc(cf.short)} Championship</b> <span class="muted small">· needed before its qualifying starts ${dayLabel(y, x.by, { weekday: false })}. The host qualifies automatically.</span></span><button class="btn gold sm" data-act="open-host" data-cf="${x.cf}" data-year="${x.year}">Choose host</button></div>`; }).join('')}</section>` : ''}
   <div class="ov-grid">
     <section class="card">
       <div class="card-head"><h2>Match centre</h2><span class="muted">${showDay != null ? dayLabel(y, showDay) : ''}</span><a class="more" href="#matches">All matches →</a></div>
@@ -585,11 +587,12 @@ function compQual(c) {
 function directRows(q, chip) {
   const direct = q.direct || [];
   const by = q.directBy || {};
+  const hosts = direct.filter(code => by[code]?.by === 'host');
   const fin = direct.filter(code => by[code]?.by === 'finish');
-  const rank = direct.filter(code => by[code]?.by !== 'finish');
+  const rank = direct.filter(code => !['finish', 'host'].includes(by[code]?.by));
   const last = q.directFrom ? findCompetition(L, q.directFrom) : null;
   const finChip = code => chip(code, `${ordinalSuffix(by[code].place)} in ${by[code].year}`);
-  return `${fin.length ? `<div class="road-row"><span class="road-cf"><b>${last ? `<a href="#c-${last.id}">${last.year} ${esc(L.confeds.find(x => x.id === last.confed)?.short || '')} Championship</a>` : 'Last championship'}</b><small>top ${fin.length}</small></span><span class="road-picks">${fin.map(finChip).join('')}</span><span></span></div>` : ''}
+  return `${hosts.length ? `<div class="road-row"><span class="road-cf"><b>Host</b><small>${hosts.length}</small></span><span class="road-picks">${hosts.map(code => chip(code, 'host')).join('')}</span><span></span></div>` : ''}${fin.length ? `<div class="road-row"><span class="road-cf"><b>${last ? `<a href="#c-${last.id}">${last.year} ${esc(L.confeds.find(x => x.id === last.confed)?.short || '')} Championship</a>` : 'Last championship'}</b><small>top ${fin.length}</small></span><span class="road-picks">${fin.map(finChip).join('')}</span><span></span></div>` : ''}
     ${rank.length ? `<div class="road-row"><span class="road-cf"><b>By ranking</b><small>${rank.length}</small></span><span class="road-picks">${rank.map(code => chip(code)).join('')}</span><span></span></div>` : ''}`;
 }
 const ordinalSuffix = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
@@ -600,7 +603,10 @@ function confedField(c) {
   if (!q) return `<section class="card"><h2>How the field is made</h2><p>No qualifying for this edition: the top ${c.entrants.length} nations in the ${esc(L.confeds.find(x => x.id === c.confed)?.short || '')} by world ranking go straight in.</p></section>`;
   const direct = q.direct || [];
   const nFin = direct.filter(code => q.directBy?.[code]?.by === 'finish').length;
-  return `<section class="card"><h2>How the field is made</h2><p>${direct.length} nations go straight in${nFin ? ` (${nFin === direct.length ? 'all' : `${nFin}`} from their finish at the last championship${nFin < direct.length ? ', the rest by world ranking' : ''})` : ' by world ranking'}; ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
+  const host = direct.find(code => q.directBy?.[code]?.by === 'host');
+  const nRank = direct.length - nFin - (host ? 1 : 0);
+  const parts = [host ? `the host, ${esc(N(host).name)}` : '', nFin ? `${nFin} from their finish at the last championship` : '', nRank ? `${nRank} by world ranking` : ''].filter(Boolean);
+  return `<section class="card"><h2>How the field is made</h2><p>${direct.length} nation${direct.length === 1 ? ' goes' : 's go'} straight in${parts.length ? ` (${parts.join(', ')})` : ''}; ${q.places} more come from the <a href="#c-${q.id}">${esc(q.name)}</a>.</p>
     <div class="road-rows">${directRows(q, chip)}
     <div class="road-row"><span class="road-cf">${eventBadge(q)}<small>${q.places} place${q.places === 1 ? '' : 's'}</small></span><span class="road-picks">${q.status === 'done' ? q.qualified.map(x => chip(x)).join('') : '<span class="muted small">To be decided</span>'}</span><a class="small" href="#c-${q.id}">Qualifier →</a></div></div></section>`;
 }
@@ -1073,6 +1079,7 @@ export function confed(id) {
     </tbody></table></div></section>
     <section class="card"><h2>${esc(cf.short)} Championship</h2>
       <p class="small"><b>Next field:</b> ${qualPlanText(confedQualPlan(L, id, mem.length))}. <a href="#office">Change →</a></p>
+      ${(() => { const q = L.competitions.find(c => c.type === 'confedqual' && c.confed === id && c.year === L.year); if (!q) return ''; const yr = +q.qualifiesFor.split('-')[0]; const h = L.confedHosts?.[`${id}${yr}`]; const open = q.status === 'scheduled' && !q.matches.some(m => m.result); return `<p class="small"><b>${yr} host:</b> ${h ? team(h, { size: 18 }) : '<span class="muted">not chosen yet</span>'} ${open ? `<button class="btn sm" data-act="open-host" data-cf="${id}" data-year="${yr}">${h ? 'Change' : 'Choose host'}</button>` : ''}</p>`; })()}
       <p class="small"><a href="#family-confed-${id}">Championship history and records →</a></p>
       ${champs.length ? `<ul class="news">${champs.map(c => `<li><span class="when">${c.year}</span><span>${c.status === 'done' ? `🏆 ${team(c.placements[0])} <span class="muted small">beat ${esc(N(c.placements[1]).name)} · ${esc(c.city)}</span>` : `<a href="#c-${c.id}">${esc(c.name)}</a> ${statusBadge(c)}`}</span></li>`).join('')}</ul>` : '<p class="muted">No championships yet.</p>'}</section>
   </div>
@@ -1183,6 +1190,7 @@ export function office() {
     </tbody></table>
     <p class="small muted">Each season the coefficient compares a confederation's 8 strongest nations with the strongest confederation's (1.00 at the top, never below 0.50). A match counts at the average of the two nations' coefficients, bonuses from a confederation's own events count at its coefficient, and weaker confederations sit on a slightly lower base, so leading a weak confederation isn't worth as much as leading a strong one.</p></div>
     <label class="check"><input type="checkbox" id="st-pause" ${s.pauseOnManaged ? 'checked' : ''}> Stop simulations at matches of the nations you manage (${s.managed.length ? s.managed.map(c => esc(c)).join(', ') : 'none yet'})</label>
+    <label class="check"><input type="checkbox" id="st-askhosts" ${s.askHosts !== false ? 'checked' : ''}> Ask me to choose each confederation championship's host before its qualifying begins (otherwise the federation picks)</label>
     <label class="check"><input type="checkbox" id="st-dyn" ${s.dynamicRatings !== false ? 'checked' : ''}> Results move ratings during the season (beating stronger nations or scoring big lifts a nation; upsets and heavy defeats drop it, with a little luck either way)</label>
     <label class="field" style="margin-left:28px;max-width:220px">How fast<select id="st-formspeed">${[[0.5, 'Slow'], [1, 'Normal'], [1.6, 'Fast']].map(([v, t]) => `<option value="${v}" ${+(s.formSpeed ?? 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" id="st-dev" ${s.yearlyDevelopment ? 'checked' : ''}> Nations develop or decline between seasons (their ceiling follows how they played that year)</label>

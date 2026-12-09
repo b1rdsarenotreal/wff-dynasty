@@ -1,10 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208200339';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208200339';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208200339';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208200339';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208200339';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208202458';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208202458';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208202458';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208202458';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208202458';
 
 export const SAVE_VERSION = 2;
 
@@ -328,8 +328,11 @@ export function buildConfedChampionship(league, cf, y, table = rankingTable(leag
       lazy = 'cf';
     } else entrants = members.slice(0, Math.min(size, members.length));
   }
-  // With no automatic places the host is named once the qualifiers have set the field.
-  const host = entrants.length ? pick(league, entrants.slice(0, Math.min(8, entrants.length))) : null;
+  // The host you picked; otherwise one of the leading entrants (or, with no automatic
+  // places, named once the qualifiers have set the field).
+  const chosen = confedHost(league, cf.id, y);
+  if (chosen && !prior && !lazy && members.includes(chosen) && !entrants.includes(chosen)) entrants = [chosen, ...entrants].slice(0, Math.max(size, 1));
+  const host = chosen && entrants.includes(chosen) ? chosen : entrants.length ? pick(league, entrants.slice(0, Math.min(8, entrants.length))) : null;
   const champ = makeCompetition({
     id: `${y}-CF-${cf.id}`, type: 'confed', name: `${y} ${cf.short} Championship`, short: `${cf.short} Championship`, year: y,
     confed: cf.id, host, city: host ? league.nations[host].city : null, start: champStart, entrants, format: confedFormat(size), qualifiesFor: target,
@@ -338,6 +341,61 @@ export function buildConfedChampionship(league, cf, y, table = rankingTable(leag
   champ.fieldSize = size;
   out.push(champ);
   return out;
+}
+
+// ---------- confederation championship hosts ----------
+/** The host you chose for a confederation's championship in a given year (or null). */
+export function confedHost(league, cfId, year) {
+  const h = league.confedHosts?.[`${cfId}${year}`];
+  return h && h !== 'auto' && league.nations[h]?.confed === cfId ? h : null;
+}
+
+/**
+ * Championship hosts still to be chosen: one for every confederation whose qualifying
+ * for a coming championship hasn't started. Each comes with the day it is needed by.
+ */
+export function hostDecisions(league) {
+  const out = [];
+  for (const q of league.competitions) {
+    if (q.type !== 'confedqual' || q.year !== league.year || q.status !== 'scheduled' || q.matches.some(m => m.result)) continue;
+    const year = +q.qualifiesFor.split('-')[0];
+    if (league.confedHosts?.[`${q.confed}${year}`]) continue;
+    out.push({ cf: q.confed, year, qual: q.id, champ: q.qualifiesFor, by: q.start });
+  }
+  return out.sort((a, b) => a.by - b.by);
+}
+
+/**
+ * Name a confederation championship's host ('auto' lets the federation pick). The host
+ * takes one of the automatic places, so this year's qualifying for it is rebuilt if it
+ * hasn't started; a championship already on the calendar takes the new host if it hasn't started.
+ */
+export function setConfedHost(league, cfId, year, code) {
+  league.confedHosts ||= {};
+  if (code === 'auto') {
+    const last = league.competitions.filter(c => c.type === 'confed' && c.confed === cfId && c.status === 'done').sort((a, b) => b.year - a.year)[0];
+    const members = rankingTable(league, cfId).map(n => n.code).filter(c => !league.nations[c].provisional);
+    const top = (last ? last.placements.filter(c => members.includes(c)) : members).slice(0, 4);
+    code = pick(league, top.length ? top : members);
+  }
+  league.confedHosts[`${cfId}${year}`] = code;
+  const q = league.competitions.find(c => c.type === 'confedqual' && c.confed === cfId && c.qualifiesFor === `${year}-CF-${cfId}`);
+  if (q && q.status === 'scheduled' && !q.matches.some(m => m.result)) {
+    const cf = league.confeds.find(c => c.id === cfId);
+    const fresh = buildConfedQual(league, cf, q.year, undefined, { sameYear: q.year === year, start: q.start });
+    // Rebuilt in place, so anything holding the event keeps the same object.
+    if (fresh) { for (const k of Object.keys(q)) delete q[k]; Object.assign(q, fresh); }
+    else league.competitions.splice(league.competitions.indexOf(q), 1);
+    const ch = findCompetition(league, `${year}-CF-${cfId}`);
+    if (ch && ch.lazy === 'cf' && ch.status === 'scheduled') { ch.direct = fresh ? fresh.direct.slice() : ch.direct; ch.entrants = ch.direct.slice(); ch.entrantsResolved = false; }
+  }
+  const ch = findCompetition(league, `${year}-CF-${cfId}`);
+  if (ch && ch.status === 'scheduled' && !ch.matches.length) {
+    ch.host = code;
+    ch.city = league.nations[code].city;
+    if (!ch.lazy && !ch.entrants.includes(code)) ch.entrants = [code, ...ch.entrants].slice(0, ch.entrants.length);
+  }
+  return code;
 }
 
 /** Build one confederation's championship qualifiers (or null if everyone goes straight in). */
@@ -352,22 +410,28 @@ export function buildConfedQual(league, cf, y, table = rankingTable(league).map(
   const last = league.competitions.filter(c => c.type === 'confed' && c.confed === cf.id && c.status === 'done' && c.year < target).sort((a, b) => b.year - a.year)[0];
   const direct = [];
   const directBy = {};
+  // The host you picked takes the first automatic place.
+  const chosen = confedHost(league, cf.id, target);
+  if (chosen && members.includes(chosen)) { direct.push(chosen); directBy[chosen] = { by: 'host' }; }
+  const autoPlaces = Math.max(plan.direct, direct.length);
   if (last) for (const code of last.placements) {
-    if (direct.length >= plan.direct) break;
-    if (members.includes(code)) { direct.push(code); directBy[code] = { by: 'finish', place: last.placements.indexOf(code) + 1, year: last.year }; }
+    if (direct.length >= autoPlaces) break;
+    if (members.includes(code) && !direct.includes(code)) { direct.push(code); directBy[code] = { by: 'finish', place: last.placements.indexOf(code) + 1, year: last.year }; }
   }
   for (const code of members) {
-    if (direct.length >= plan.direct) break;
+    if (direct.length >= autoPlaces) break;
     if (!direct.includes(code)) { direct.push(code); directBy[code] = { by: 'rank' }; }
   }
   const pool = members.filter(c => !direct.includes(c));
+  const places = Math.max(0, plan.size - direct.length);
+  if (!places) return null;
   const groupsOnly = plan.format === 'groups' || plan.format === 'playoffs'; // each group at its top-ranked nation's home
   const host = groupsOnly ? null : pick(league, pool.slice(0, Math.min(4, pool.length)));
   return makeCompetition({
     id: `${y}-CQ-${cf.id}`, type: 'confedqual', name: `${y} ${cf.short} Championship Qualifiers`, short: `${cf.short} Qualifiers`,
     year: y, confed: cf.id, host, city: host ? league.nations[host].city : null, start, entrants: pool, direct,
     format: { groups: plan.groups, koSize: plan.koSize, thirdPlace: false, groupHosts: groupsOnly, ...(plan.format === 'playoffs' ? { playoffs: true } : {}) },
-    places: plan.places, qualifiesFor: `${sameYear ? y : y + 1}-CF-${cf.id}`,
+    places, qualifiesFor: `${sameYear ? y : y + 1}-CF-${cf.id}`,
     directBy, directFrom: last?.id || null,
   });
 }
@@ -851,7 +915,7 @@ export function simDay(league, day, compId = null) {
 }
 
 /** scope: 'day' | 'week' | 'comp' | 'year'. Returns {played, stoppedAt, day}. */
-export function simulate(league, scope, compId = null) {
+export function simulate(league, scope, compId = null, { askHosts = false } = {}) {
   let played = 0;
   const first = nextDay(league, compId);
   if (first == null) return { played: 0 };
@@ -859,6 +923,12 @@ export function simulate(league, scope, compId = null) {
     const d = nextDay(league, compId);
     if (d == null) break;
     if (scope === 'week' && d > first + 6) break;
+    // Stop for a championship host to be chosen before its qualifying begins.
+    // (Without asking, e.g. in tests, the federation picks.)
+    for (const x of hostDecisions(league).filter(x => x.by <= d)) {
+      if (askHosts && (!compId || compId === x.qual)) return { played, decision: x, day: d };
+      setConfedHost(league, x.cf, x.year, 'auto');
+    }
     const r = simDay(league, d, compId);
     played += r.played;
     if (r.pending.length) return { played, stoppedAt: r.pending[0], day: d };

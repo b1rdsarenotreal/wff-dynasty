@@ -1,7 +1,7 @@
 // Saves live in IndexedDB (room for decades of results); older saves in
 // localStorage are moved over on first load. Writes are batched so a long
 // simulation saves once at the end.
-import { createLeague, SAVE_VERSION, migrateLeague } from './engine/league.js?v=20261208200339';
+import { createLeague, SAVE_VERSION, migrateLeague } from './engine/league.js?v=20261208202458';
 
 const OLD_KEY = 'wff-dynasty-save';
 const DB = 'wff-dynasty';

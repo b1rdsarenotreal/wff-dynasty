@@ -720,3 +720,32 @@ console.log('OK');
   assert.equal(c.relegated.length, 2);
   console.log('format-tab two-group division OK');
 }
+
+// Choosing a confederation championship host before its qualifying: the host takes an automatic place.
+{
+  const Lg = await import('../js/engine/league.js');
+  const lg = createLeague(800);
+  for (let g = 0; g < 4000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  const champ21 = findCompetition(lg, '2021-CF-PA');
+  advanceYear(lg); // 2022: qualifiers for the 2023 championships
+  const pending = Lg.hostDecisions(lg);
+  assert.ok(pending.some(x => x.cf === 'PA' && x.year === 2023), 'PA host to choose');
+  // A season sim asks before the qualifiers begin.
+  const r = simulate(lg, 'season', null, { askHosts: true });
+  assert.ok(r.decision, 'stopped for a host decision');
+  const weak = rankingTable(lg, 'PA').map(n => n.code).filter(c => !champ21.placements.slice(0, 16).includes(c)).at(-1) || rankingTable(lg, 'PA').at(-1).code;
+  Lg.setConfedHost(lg, 'PA', 2023, weak);
+  const q = findCompetition(lg, '2022-CQ-PA');
+  const plan = Lg.confedQualPlan(lg, 'PA', rankingTable(lg, 'PA').length);
+  assert.equal(q.direct[0], weak, 'host takes the first automatic place');
+  assert.equal(q.direct.length, plan.direct);
+  const rest = champ21.placements.filter(c => c !== weak && lg.nations[c].confed === 'PA').slice(0, plan.direct - 1);
+  assert.deepEqual(q.direct.slice(1), rest, 'then the best finishers at the last championship');
+  assert.ok(!q.entrants.includes(weak));
+  for (let g = 0; g < 4000 && !yearComplete(lg); g++) simulate(lg, 'season');
+  advanceYear(lg);
+  const ch = findCompetition(lg, '2023-CF-PA');
+  assert.equal(ch.host, weak, 'the chosen host hosts');
+  assert.ok(ch.entrants.includes(weak));
+  console.log('championship host choice OK');
+}

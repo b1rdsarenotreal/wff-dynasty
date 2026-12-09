@@ -19,6 +19,28 @@ def shot(pg, name, full=True):
     pg.wait_for_timeout(150)
     pg.screenshot(path=f"{OUT}/{name}.png", full_page=full)
 
+
+HOSTS_SEEN = []
+def season(pg, done_sel):
+    """Season sim, answering host questions (the first one by picking a host, then letting the federation decide)."""
+    for _ in range(20):
+        pg.click(".clock >> text=Season ⏭")
+        for _w in range(300):
+            if pg.locator(done_sel).count() or pg.locator("dialog[open]").count(): break
+            pg.wait_for_timeout(100)
+        if pg.locator("dialog[open] [data-act=host-pick]").count():
+            title = pg.inner_text("dialog[open] .modal-head h2")
+            if not HOSTS_SEEN:
+                opt = pg.locator("#host-pick option").nth(5)
+                pick, name = opt.get_attribute("value"), opt.inner_text().split(" · ")[0]
+                pg.select_option("#host-pick", pick); shot(pg, "04b-host-picker", False); pg.click("dialog [data-act=host-pick]")
+                HOSTS_SEEN.append((title, name))
+            else:
+                pg.click("dialog [data-act=host-auto]"); HOSTS_SEEN.append((title, None))
+            pg.wait_for_timeout(250)
+            continue
+        return
+
 def go(pg, h):
     pg.goto(URL + "#" + h)
     pg.wait_for_selector("#app > *")
@@ -171,13 +193,16 @@ with sync_playwright() as p:
     pg.click("dialog button:text-is(\"Done\")")
     # Manage a nation: the season sim stops at its match
     go(pg, "nation-CAN"); pg.click("text=☆ Manage this nation")
-    pg.click(".clock >> text=Season ⏭")
-    pg.wait_for_selector("dialog[open]")
+    season(pg, "dialog[open] .rp-side")
     assert "Canada" in pg.locator("dialog").inner_text(), "paused at managed match"
     pg.click("dialog button:text-is(\"Simulate it\")"); pg.click("dialog button:text-is(\"Done\")")
     go(pg, "nation-CAN"); pg.click("text=★ You manage this nation")
-    pg.click(".clock >> text=Season ⏭")
-    pg.wait_for_selector(".clock >> text=Begin 2022")
+    season(pg, ".clock >> text=Begin 2022")
+    assert HOSTS_SEEN, "asked to choose a championship host before qualifying"
+    title, pick = HOSTS_SEEN[0]
+    yr, cf = title.split()[3], title.split()[4]
+    go(pg, f"c-{yr}-CF-{ {'PAFC':'PA','EFU':'EU','AOFC':'AO','AFFC':'AF'}[cf] }")
+    assert pick in pg.inner_text(".fb-main"), f"the chosen host ({pick}) hosts the championship"
     for name, h in [("05-overview-done", "home"), ("06-competitions", "competitions"), ("07-hub-nl", "c-2021-NL"),
                     ("08-ranking", "ranking"), ("09-members", "members"), ("10-nation", "nation-USA"),
                     ("11-nation-record", "nation-USA-record"), ("12-nation-h2h", "nation-USA-h2h"), ("13-confeds", "confeds"),
@@ -254,7 +279,7 @@ with sync_playwright() as p:
     assert pg.locator(".pot").count() == 8, "8 pots of 2 for 2 groups"
     pg.click("text=Complete the draw"); pg.wait_for_selector(".draw-groups")
     go(pg, "home")
-    pg.click(".clock >> text=Season ⏭")
+    season(pg, ".clock >> text=Begin 2023")
     go(pg, "c-2022-WC"); pg.wait_for_selector(".champion")
     shot(pg, "24-worldcup")
     pg.click(".tabs >> text=Knockout"); shot(pg, "25-worldcup-ko", False)
