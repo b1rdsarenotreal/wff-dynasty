@@ -243,6 +243,7 @@ with sync_playwright() as p:
     # Member search and table view
     # Admit a nation from the preset list
     go(pg, "members"); pg.click("[data-act=admit-open]"); pg.wait_for_selector("#ad-pick")
+    assert pg.locator("#ad-pick option[value=NMI]").count() == 1, "Northern Mariana Islands on the list"
     pg.select_option("#ad-pick", "JAM"); pg.wait_for_selector(".admit-flag img")
     pg.click("[data-act=admit-world]"); pg.wait_for_selector(".toast >> text=Jamaica admitted")
     shot(pg, "17c-admit")
