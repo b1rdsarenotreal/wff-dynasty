@@ -1,16 +1,16 @@
 import {
   simulate, advanceYear, findCompetition, findMatch, simMatch, addFriendly, addConfed, removeConfed, addNation,
   dayLabel, nextDay, yearComplete, currentEvents, drawDue, resolveEntrants, entrantsReady, refreshConfedQuals, isConfedYear, refreshLcq, refreshMajors, spreadIntoWindows, eventWindow, refreshCups, welcomeNation, setConfedHost, confedQualPlan, completeEntry, estimateMissingHE,
-} from './engine/league.js?v=20261208225626';
-import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208225626';
-import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208225626';
-import { refreshAllPoints, rankingTable } from './engine/rankings.js?v=20261208225626';
-import { playedGames, teamView, ordinal } from './engine/records.js?v=20261208225626';
-import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208225626';
-import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208225626';
-import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208225626';
-import { youthRanking, setYouthHost } from './engine/youth.js?v=20261208225626';
-import * as P from './pages.js?v=20261208225626';
+} from './engine/league.js?v=20261208230231';
+import { recordResult, clearResult, isLocked, makeDraw, revealDraw, moveInDraw, resetDraw, setFormat, setBracket, swapInBracket, defaultBracket } from './engine/tournament.js?v=20261208230231';
+import { manualResult, estimateHitsErrors } from './engine/sim.js?v=20261208230231';
+import { refreshAllPoints, rankingTable } from './engine/rankings.js?v=20261208230231';
+import { playedGames, teamView, ordinal } from './engine/records.js?v=20261208230231';
+import { scheduleDay, formatTime, viewerZoneName } from './engine/time.js?v=20261208230231';
+import { loadLeague, saveLeague, newLeague, exportLeague, importLeague, onSaveError } from './storage.js?v=20261208230231';
+import { bindLeague, invalidateRanks, esc, flag, team, eventBadge, venueText, statusText, signed, worldRank, compLabel, oddsBar } from './ui.js?v=20261208230231';
+import { youthRanking, setYouthHost } from './engine/youth.js?v=20261208230231';
+import * as P from './pages.js?v=20261208230231';
 
 let L = null; // loaded from IndexedDB at boot (bottom of this file)
 const S = { viewYear: 2021, day: null, filter: 'all', rankConfed: '', nationConfed: '', search: '', membersView: 'cards', compTab: 'overview', release: null };
@@ -56,6 +56,7 @@ function route() {
   if (h.startsWith('c-')) return { page: 'competitions', html: () => P.comp(h.slice(2)) };
   if (h.startsWith('family-')) return { page: 'competitions', html: () => P.family(h.slice(7)) };
   if (h.startsWith('confed-')) return { page: 'confeds', html: () => P.confed(h.slice(7)) };
+  if (h.startsWith('office-')) return { page: 'office', html: () => P.office(h.slice(7)) };
   const views = { home: P.home, matches: P.matches, competitions: P.competitions, ranking: P.ranking, members: P.members, confeds: P.confeds, honours: P.honours, records: P.records, office: P.office };
   const page = views[h] ? h : 'home';
   return { page, html: () => views[page]() };
@@ -607,7 +608,7 @@ const actions = {
     render();
     if (!S.world) {
       try {
-        S.world = await import('./world.js?v=20261208225626');
+        S.world = await import('./world.js?v=20261208230231');
       } catch {
         toast('Could not load the list of nations.', 'error');
       }
@@ -674,6 +675,8 @@ const actions = {
     const wc = +document.getElementById('st-wcsize')?.value, og = +document.getElementById('st-ogsize')?.value;
     if (wc) L.settings.worldCupSize = Math.max(4, Math.min(48, Math.round(wc)));
     if (og) L.settings.olympicsSize = Math.max(4, Math.min(48, Math.round(og)));
+    const nlEl = document.getElementById('st-nl');
+    if (nlEl) L.settings.nationsLeagueSize = Math.round(Math.max(8, Math.min(16, +nlEl.value || 12)) / 4) * 4; // pool weeks need a multiple of four
     const lcq = refreshLcq(L);
     const maj = refreshMajors(L);
     toast(`Saved.${lcq ? ` The ${L.year} Last-Chance Qualifier was updated.` : ''}${maj ? ` The ${L.year} field and format were rebuilt.` : ''}`);
@@ -682,28 +685,32 @@ const actions = {
   'save-formula'() {
     document.querySelectorAll('[data-imp]').forEach(i => (L.settings.importance[i.dataset.imp][i.dataset.k] = Math.max(0, +i.value || 0)));
     document.querySelectorAll('[data-bonus]').forEach(i => (L.settings.bonus[i.dataset.bonus] = i.value.split(',').map(x => +x.trim()).filter(x => Number.isFinite(x) && x >= 0)));
-    L.settings.noLossInKnockouts = document.getElementById('st-noloss').checked;
-    L.settings.confedWeighting = document.getElementById('st-coef').checked;
-    L.settings.confedCoefManual = {};
-    document.querySelectorAll('[data-coef]').forEach(i => { if (i.value !== '') L.settings.confedCoefManual[i.dataset.coef] = Math.max(0.3, Math.min(1.5, +i.value)); });
-    refreshAllPoints(L);
-    L.settings.pauseOnManaged = document.getElementById('st-pause').checked;
-    L.settings.yearlyDevelopment = document.getElementById('st-dev').checked;
-    L.settings.dynamicRatings = document.getElementById('st-dyn').checked;
-    L.settings.askHosts = document.getElementById('st-askhosts').checked;
-    L.settings.askYouthHosts = document.getElementById('st-askyouth').checked;
-    L.settings.youthFeed = document.getElementById('st-youthfeed').value;
-    L.settings.youthConfSize = Math.max(4, Math.min(24, +val('st-yconf') || 12));
-    L.settings.youthConfDirect = Math.max(1, Math.min(L.settings.youthConfSize, +val('st-ydirect') || 8));
-    L.settings.youthQualFormat = document.getElementById('st-yqual').value === 'playoffs' ? 'playoffs' : 'groups';
-    L.settings.formSpeed = +document.getElementById('st-formspeed').value || 1;
-    let nl = Math.max(8, Math.min(16, +val('st-nl') || 12));
-    nl = Math.round(nl / 4) * 4; // pool weeks need a multiple of four
-    L.settings.nationsLeagueSize = nl;
-    toast('Regulations saved. They apply from the next match played.');
+    // Each Office tab shows only its own settings: save the ones on screen.
+    const el = id => document.getElementById(id);
+    const chk = (id, key) => { if (el(id)) L.settings[key] = el(id).checked; };
+    chk('st-noloss', 'noLossInKnockouts');
+    chk('st-coef', 'confedWeighting');
+    if (document.querySelector('[data-coef]')) {
+      L.settings.confedCoefManual = {};
+      document.querySelectorAll('[data-coef]').forEach(i => { if (i.value !== '') L.settings.confedCoefManual[i.dataset.coef] = Math.max(0.3, Math.min(1.5, +i.value)); });
+      refreshAllPoints(L);
+    }
+    chk('st-pause', 'pauseOnManaged');
+    chk('st-dev', 'yearlyDevelopment');
+    chk('st-dyn', 'dynamicRatings');
+    chk('st-askhosts', 'askHosts');
+    chk('st-askyouth', 'askYouthHosts');
+    if (el('st-youthfeed')) L.settings.youthFeed = el('st-youthfeed').value;
+    if (el('st-yconf')) L.settings.youthConfSize = Math.max(4, Math.min(24, +val('st-yconf') || 12));
+    if (el('st-ydirect')) L.settings.youthConfDirect = Math.max(1, Math.min(L.settings.youthConfSize ?? 12, +val('st-ydirect') || 8));
+    if (el('st-yqual')) L.settings.youthQualFormat = el('st-yqual').value === 'playoffs' ? 'playoffs' : 'groups';
+    if (el('st-formspeed')) L.settings.formSpeed = +el('st-formspeed').value || 1;
+    toast('Saved. Changes apply from the next match played.');
     commit();
   },
   'save-confedqual'() {
+    const ah = document.getElementById('st-askhosts');
+    if (ah) L.settings.askHosts = ah.checked;
     L.settings.confedQual = L.settings.confedQual || {};
     for (const cf of L.confeds) {
       const get = k => document.querySelector(`[data-cq="${cf.id}"][data-k="${k}"]`)?.value;

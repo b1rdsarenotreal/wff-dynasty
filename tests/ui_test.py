@@ -55,7 +55,7 @@ with sync_playwright() as p:
     pg.wait_for_selector(".feature")
     shot(pg, "01-overview", False)
     # Changing qualifying rules in 2021 rebuilds that year's championship field
-    go(pg, "office"); pg.wait_for_selector("[data-cq]")
+    go(pg, "office-qualifying"); pg.wait_for_selector("[data-cq]")
     pg.fill('[data-cq="AF"][data-k="size"]', "8"); pg.fill('[data-cq="AF"][data-k="direct"]', "4")
     pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
     go(pg, "c-2021-CQ-AF"); assert "4 places" in pg.inner_text("#app") or "4 nations qualify" in pg.inner_text("#app"), "same-year AF qualifier"
@@ -63,19 +63,19 @@ with sync_playwright() as p:
     assert "How the field is made" in pg.inner_text("#app"), "championship shows its field route"
     shot(pg, "01b-confed-field")
     # No automatic places at all: the championship stays, filled entirely by qualifying
-    go(pg, "office"); pg.fill('[data-cq="AF"][data-k="direct"]', "0")
+    go(pg, "office-qualifying"); pg.fill('[data-cq="AF"][data-k="direct"]', "0")
     pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
     go(pg, "c-2021-CF-AF"); assert "Host named once the field is set" in pg.inner_text("#app"), "championship survives 0 automatic places"
     # Groups, then playoffs (best-of-three series) for Asia-Oceania qualifying
-    go(pg, "office"); pg.fill('[data-cq="AO"][data-k="direct"]', "13"); pg.select_option('[data-cq="AO"][data-k="format"]', "playoffs")
+    go(pg, "office-qualifying"); pg.fill('[data-cq="AO"][data-k="direct"]', "13"); pg.select_option('[data-cq="AO"][data-k="format"]', "playoffs")
     pg.click("[data-act=save-confedqual]"); pg.wait_for_selector(".toast >> text=championships rebuilt")
     assert "best-of-three playoffs" in pg.inner_text("#app"), "plan text describes the playoffs"
-    go(pg, "office"); pg.fill('[data-slot="lcqWorldCup"][data-cfid="PA"]', "3")
+    go(pg, "office-tournaments"); pg.fill('[data-slot="lcqWorldCup"][data-cfid="PA"]', "3")
     pg.click("[data-act=save-settings]"); pg.wait_for_selector(".toast >> text=Last-Chance Qualifier was updated")
     assert "9 nations play for" in pg.inner_text("#app"), "LCQ field size shown"
     shot(pg, "01c-office-lcq")
     # Hosts for future editions, and confederation windows
-    pg.select_option('[data-host="WC2026"]', "NED"); pg.fill('[data-hostcity="WC2026"]', "Haarlem")
+    go(pg, "office-calendar"); pg.select_option('[data-host="WC2026"]', "NED"); pg.fill('[data-hostcity="WC2026"]', "Haarlem")
     pg.click("[data-act=save-hosts]"); pg.wait_for_selector(".toast >> text=Hosts confirmed")
     assert pg.locator('[data-host="WC2026"]').input_value() == "NED"
     pg.fill('[data-win="confed"][data-end="0"]', "2021-07-05"); pg.click("[data-act=save-windows]"); pg.wait_for_selector(".toast >> text=Windows saved")
@@ -91,7 +91,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(2500)
     shot(pg, "01e-bracket-builder")
     # Divisions of 8 or more play two groups and a knockout: make Pan America's that big
-    go(pg, "office"); pg.fill('[data-cuprule="size"][data-cupcf="PA"]', "9"); pg.click("[data-act=save-cups]")
+    go(pg, "office-cups"); pg.fill('[data-cuprule="size"][data-cupcf="PA"]', "9"); pg.click("[data-act=save-cups]")
     pg.wait_for_selector(".toast >> text=divisions rebuilt")
     # Confederation Cup division: table markers and the confederation's divisions
     go(pg, "confed-PA"); pg.wait_for_selector("text=PAFC Confederation Cup")
@@ -245,8 +245,9 @@ with sync_playwright() as p:
     tags = pg.locator(".bracket").first.locator(".seed").all_inner_texts()
     assert tags and all(t[0] in "ABCD" and t[1:].isdigit() for t in tags[:8]), f"group-place tags: {tags[:8]}"
     # Win chances on an unplayed match
-    go(pg, "office"); pg.wait_for_selector("[data-cq]")
+    go(pg, "office-qualifying"); pg.wait_for_selector("[data-cq]")
     shot(pg, "17b-office-quals")
+    go(pg, "office-cups"); pg.wait_for_selector("[data-cuprule]")
     pg.fill('[data-cuprule="size"][data-cupcf="AF"]', "4"); pg.fill('[data-cuprule="up"][data-cupcf="PA"]', "2")
     pg.click("[data-act=save-cups]"); pg.wait_for_selector(".toast >> text=next season")
     assert pg.locator('[data-cuprule="size"][data-cupcf="AF"]').input_value() == "4" and pg.locator('[data-cuprule="up"][data-cupcf="PA"]').input_value() == "2"
