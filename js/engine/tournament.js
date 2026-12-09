@@ -1,9 +1,8 @@
 // Generic tournament engine: round-robin groups (or Nations League pool weeks),
 // then a knockout bracket. Every match carries a day of the year and a venue.
-import { leagueFor } from './youth.js?v=20261208231151';
-import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208231151';
-import { applyForm, revertForm } from './form.js?v=20261208231151';
-import { shuffle } from './rng.js?v=20261208231151';
+import { applyMatchPoints, applyBonus, snapshotRankings, revertMatchPoints } from './rankings.js?v=20261208231429';
+import { applyForm, revertForm } from './form.js?v=20261208231429';
+import { shuffle } from './rng.js?v=20261208231429';
 
 const LETTERS = 'ABCDEFGHIJKLMNOP';
 
@@ -12,8 +11,6 @@ export const RELEASE_GROUPS = {
   confedqual: 'Confederation Qualifiers',
   ccqual: 'Challenger Cup Qualifiers',
   confedcup: 'Confederation Cups',
-  u18confqual: 'U-18 Championship Qualifiers',
-  u15confqual: 'U-15 Championship Qualifiers',
 };
 
 export function makeCompetition({ id, type, name, short, year, confed = null, host = null, city = null, start, entrants, format, qualifiesFor = null, poolHosts = null, places = 0, lazy = null, direct = null, directBy = null, directFrom = null }) {
@@ -112,7 +109,6 @@ export function drawComplete(comp) {
  * The result is stored in draw order so it can be revealed one nation at a time.
  */
 export function makeDraw(league, comp) {
-  league = leagueFor(league, comp); // youth events run through their age group
   let seeded = comp.entrants.slice().sort(byPoints(league));
   if (comp.host && seeded.includes(comp.host)) seeded = [comp.host, ...seeded.filter(c => c !== comp.host)];
   comp.entrants = seeded;
@@ -171,7 +167,6 @@ export function makeDraw(league, comp) {
 
 /** Reveal the next n nations of the draw (all if n is omitted). */
 export function revealDraw(league, comp, n = Infinity) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (!comp.draw) makeDraw(league, comp);
   const d = comp.draw;
   if (d.kind !== 'pots') return finishDraw(league, comp);
@@ -183,7 +178,6 @@ export function revealDraw(league, comp, n = Infinity) {
 
 /** Move a nation to another group by swapping it with that group's nation from the same pot. */
 export function moveInDraw(league, comp, code, toGroup) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (!canEdit(comp)) throw new Error('The draw is final: results are already in.');
   const d = comp.draw;
   if (!d || d.kind !== 'pots' || d.revealed < d.order.length) throw new Error('Finish the draw first.');
@@ -217,7 +211,6 @@ export function resetDraw(comp) {
 
 /** Change the format before the first result. Resets the draw. */
 export function setFormat(league, comp, patch) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (!canEdit(comp)) throw new Error('The format is fixed once results are in.');
   const n = comp.entrants.length;
   const f = { ...comp.format };
@@ -287,7 +280,6 @@ function finishDraw(league, comp) {
 
 /** Make (or finish) the draw and build fixtures. Called on the opening day at the latest. */
 export function startCompetition(league, comp) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (comp.status === 'done') return;
   if (comp.status === 'active' && comp.matches.length) return;
   if (!comp.draw) makeDraw(league, comp);
@@ -539,7 +531,6 @@ export function validBracket(comp, pairs) {
 
 /** Set (or clear) a custom bracket. Allowed until the knockout has started; the group stage can be under way. */
 export function setBracket(league, comp, pairs, opts = {}) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (comp.koRounds.length) throw new Error('The knockout has already been drawn up: swap nations in the bracket instead.');
   const f = { ...comp.format };
   if (pairs) {
@@ -556,7 +547,6 @@ export function setBracket(league, comp, pairs, opts = {}) {
 
 /** Swap two nations in the knockout's first round (before any of its results). */
 export function swapInBracket(league, comp, a, b) {
-  league = leagueFor(league, comp); // youth events run through their age group
   const first = (comp.koRounds[0] || []).map(id => getMatch(comp, id));
   if (!first.length) throw new Error('The knockout hasn’t been drawn up yet.');
   if (first.some(m => m.result) || comp.koRounds.length > 1) throw new Error('The first knockout round has started.');
@@ -994,7 +984,6 @@ function ordinal(n) {
 }
 
 export function recordResult(league, comp, match, result) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (match.result) throw new Error('Match already has a result.');
   if (result.away === result.home) throw new Error('Fastpitch games need a winner.');
   match.result = result;
@@ -1022,7 +1011,6 @@ export function isLocked(comp, match) {
 }
 
 export function clearResult(league, comp, match) {
-  league = leagueFor(league, comp); // youth events run through their age group
   if (match.series && !isLocked(comp, match)) comp.playoff.ties[match.series.tie].winner = null;
   if (isLocked(comp, match)) throw new Error('This result is locked because later games depend on it.');
   revertMatchPoints(league, match);

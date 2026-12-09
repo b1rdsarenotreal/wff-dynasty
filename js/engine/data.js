@@ -264,13 +264,6 @@ export const DEFAULT_SETTINGS = {
     ccqual: { group: 8, ko: 8 },
     confedcup: { group: 8, ko: 8 },
     lcq: { group: 25, ko: 30 },
-    // youth rankings (separate tables per age group)
-    u18conf: { group: 20, ko: 25 },
-    u15conf: { group: 20, ko: 25 },
-    u18wc: { group: 35, ko: 40 },
-    u15wc: { group: 35, ko: 40 },
-    u18confqual: { group: 10, ko: 10 },
-    u15confqual: { group: 10, ko: 10 },
   },
   // Bonus points by final placement (index 0 = champion)
   bonus: {
@@ -284,21 +277,7 @@ export const DEFAULT_SETTINGS = {
     ccqual: [],
     confedcup: [],
     lcq: [],
-    u18conf: [30, 20, 15, 10, 5, 5, 5, 5],
-    u15conf: [30, 20, 15, 10, 5, 5, 5, 5],
-    u18wc: [60, 45, 35, 25, 15, 15, 15, 15, 5, 5, 5, 5, 5, 5, 5, 5],
-    u15wc: [60, 45, 35, 25, 15, 15, 15, 15, 5, 5, 5, 5],
-    u18confqual: [],
-    u15confqual: [],
   },
-  // Youth (U18, U15)
-  youthFeed: 'normal', // how much U18 strength lifts the senior ceiling three years on: off | light | normal | strong
-  askYouthHosts: false, // false: youth hosts are drawn at random
-  youthConfSize: 12,
-  youthConfDirect: 8, // automatic places at a youth confederation championship (host included); the rest qualify that spring
-  youthQualFormat: 'groups', // groups | playoffs
-  youthWCSize: { U18: 16, U15: 12 },
-  youthSlots: { U18: { PA: 4, EU: 4, AO: 4, AF: 2 }, U15: { PA: 3, EU: 3, AO: 3, AF: 1 } },
   managed: [], // nations whose games stop bulk-sims for manual entry
   pauseOnManaged: true,
   yearlyDevelopment: true,

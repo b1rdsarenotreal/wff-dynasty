@@ -199,17 +199,6 @@ with sync_playwright() as p:
     go(pg, "nation-CAN"); pg.click("text=★ You manage this nation")
     season(pg, ".clock >> text=Begin 2022")
     assert HOSTS_SEEN, "asked to choose a championship host before qualifying"
-    # Youth: rankings, the nation's youth tab, the U-18 World Cup
-    go(pg, "ranking"); pg.click("[data-act=rank-age][data-age=U18]"); pg.wait_for_selector("h1 >> text=U-18")
-    assert pg.locator("table.wr tbody tr").count() > 50, "U-18 ranking"
-    shot(pg, "20b-ranking-u18")
-    pg.click("[data-act=rank-age][data-age='']"); pg.wait_for_selector("h1 >> text=WFF World Ranking")
-    go(pg, "nation-JPN-youth"); pg.wait_for_selector("text=Incoming talent")
-    assert pg.locator("text=U-18 team").count() and pg.locator("text=U-15 team").count()
-    shot(pg, "20c-nation-youth")
-    go(pg, "c-2021-U18WC"); pg.wait_for_selector(".champion")
-    go(pg, "family-u18wc"); pg.wait_for_selector("text=Roll of honour")
-    go(pg, "matches"); assert pg.locator("[data-act=filter][data-f=youth]").count() == 1, "Youth filter in the Match Centre"
     title, pick = HOSTS_SEEN[0]
     yr, cf = title.split()[3], title.split()[4]
     go(pg, f"c-{yr}-CF-{ {'PAFC':'PA','EFU':'EU','AOFC':'AO','AFFC':'AF'}[cf] }")
@@ -302,20 +291,6 @@ with sync_playwright() as p:
     go(pg, "c-2022-WC"); pg.wait_for_selector(".champion")
     shot(pg, "24-worldcup")
     pg.click(".tabs >> text=Knockout"); shot(pg, "25-worldcup-ko", False)
-    # Youth championship: field from its spring qualifiers, places at next year's U-18 World Cup (not the Olympics)
-    go(pg, "c-2022-U18CF-PA"); t = pg.inner_text("#app")
-    assert "Olympics" not in t and "U18WC" not in t, "youth championship names no Olympics"
-    pg.click(".tabs >> text=Qualification"); pg.wait_for_selector("text=How the field is made")
-    assert "Qualification for the 2023 U-18 World Cup" in pg.inner_text("#app")
-    shot(pg, "25b-youth-confed-qual")
-    # One history page per confederation for each youth event
-    go(pg, "family-u18conf"); pg.click("a.fam[href='#family-u18conf-PA']"); pg.wait_for_selector("h1 >> text=PAFC U-18 Championship")
-    assert "Roll of honour" in pg.inner_text("#app") and "2022" in pg.inner_text("#app")
-    assert pg.locator("a.chip[href='#family-u18conf-EU']").count() == 1, "links to the other confederations"
-    shot(pg, "25c-youth-confed-history")
-    go(pg, "c-2022-U15CF-EU"); assert pg.locator(".fb-kicker a[href='#family-u15conf-EU']").count() == 1, "championship links to its own history"
-    go(pg, "family-u18confqual-PA"); pg.wait_for_selector("h1 >> text=PAFC U-18 Qualifiers")
-    go(pg, "c-2022-U18CQ-PA"); assert "PAFC U-18 Championship" in pg.inner_text("#app"), "youth qualifier names its championship"
     pg.click(".clock >> text=Begin 2023")
     go(pg, "home"); shot(pg, "26-overview-2023", False)
     go(pg, "matches"); pg.click("text=+ Arrange a friendly"); pg.wait_for_selector("#fr-away"); pg.click("dialog >> text=Arrange friendly")

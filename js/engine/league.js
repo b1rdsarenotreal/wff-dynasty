@@ -1,11 +1,10 @@
 // Dynasty state: nations, the yearly calendar (dated games at host venues),
 // qualification, day-by-day simulation and the year rollover.
-import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208231151';
-import { resolveYouth, ensureYouth, youthEvents, developYouth, youthYearEnd, youthHostDecisions, setYouthHost, leagueFor, isYouth, youthView, AGES } from './youth.js?v=20261208231151';
-import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208231151';
-import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208231151';
-import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208231151';
-import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208231151';
+import { NATIONS, NATION_STYLE, DEFAULT_CONFEDS, DEFAULT_SETTINGS, DEFAULT_HOSTS, DEFAULT_HOST_CITIES, EVENT_DAYS, EVENT_WINDOWS } from './data.js?v=20261208231429';
+import { normal, pick, shuffle, hashStr } from './rng.js?v=20261208231429';
+import { initialPoints, rankingTable, snapshotRankings, refreshAllPoints, seedNation, START_BASE, computeCoefficients, fitSeed, refreshPoints, PROVISIONAL_GAMES } from './rankings.js?v=20261208231429';
+import { makeCompetition, startCompetition, recordResult, makeDraw, RELEASE_GROUPS, poolWeekOffsets, playoffPlan } from './tournament.js?v=20261208231429';
+import { simulateGame, estimateHitsErrors } from './sim.js?v=20261208231429';
 
 export const SAVE_VERSION = 2;
 
@@ -270,8 +269,6 @@ export function generateYear(league) {
       }));
     }
   }
-  // Youth: U18 and U15 confederation championships (even years) and World Cups (odd years).
-  comps.push(...youthEvents(league, y));
   league.competitions.push(...comps);
   return comps;
 }
@@ -614,7 +611,6 @@ export function qualifyFor(league, key, host) {
 
 /** Entrants decided just before the draw: Challenger Cup and Last-Chance Qualifier. */
 export function resolveEntrants(league, comp) {
-  if (isYouth(comp)) return resolveYouth(league, comp); // youth fields: set when made, or after the youth qualifiers
   if (!comp.lazy || comp.entrantsResolved) return;
   const y = comp.year;
   if (comp.lazy === 'cc') {
@@ -807,12 +803,17 @@ export function migrateLeague(league) {
     const big = league.confeds.map(c => c.id).filter(id => league.competitions.some(c => c.type === 'confedcup' && c.year === league.year && c.confed === id && c.entrants.length >= CUP_GROUPS_FROM && c.format.groups === 1));
     if (big.length) refreshCups(league, big);
   }
-  // Youth teams (U18, U15) and this season's youth events that haven't come round yet.
-  if (!league.youth) {
-    ensureYouth(league);
-    const today = nextDay(league) ?? 0;
-    league.competitions.push(...youthEvents(league, league.year).filter(c => c.start > today + 7));
-  } else ensureYouth(league);
+  // The youth (U-18 / U-15) trial was withdrawn: drop its teams, events and settings from saves that had it.
+  {
+    const YOUTH = new Set(['u18wc', 'u15wc', 'u18conf', 'u15conf', 'u18confqual', 'u15confqual']);
+    if (league.youth || league.competitions.some(c => YOUTH.has(c.type))) {
+      delete league.youth;
+      league.competitions = league.competitions.filter(c => !YOUTH.has(c.type));
+    }
+    for (const k of ['youthFeed', 'askYouthHosts', 'youthConfSize', 'youthConfDirect', 'youthQualFormat', 'youthWCSize', 'youthSlots']) delete league.settings[k];
+    for (const t of YOUTH) { if (league.settings.importance) delete league.settings.importance[t]; if (league.settings.bonus) delete league.settings.bonus[t]; }
+    for (const n of Object.values(league.nations)) delete n.youthLift;
+  }
   return league;
 }
 export function isManagedMatch(league, m) {
@@ -845,7 +846,7 @@ export function nextDay(league, compId = null) {
 /** Whether an event's field can be settled now (earlier events it depends on are finished). */
 export function entrantsReady(league, comp) {
   if (!comp.lazy || comp.entrantsResolved) return true;
-  return !yearCompetitions(league, comp.year).some(c => c !== comp && c.start < comp.start && c.status !== 'done' && (comp.lazy === 'lcq' ? c.type === 'confed' : comp.lazy === 'cf' ? c.type === 'confedqual' && c.confed === comp.confed : comp.lazy === 'ycf' ? c.qualifiesFor === comp.id : c.type === 'ccqual' || c.type === 'confedcup'));
+  return !yearCompetitions(league, comp.year).some(c => c !== comp && c.start < comp.start && c.status !== 'done' && (comp.lazy === 'lcq' ? c.type === 'confed' : comp.lazy === 'cf' ? c.type === 'confedqual' && c.confed === comp.confed : c.type === 'ccqual' || c.type === 'confedcup'));
 }
 
 /**
@@ -871,7 +872,6 @@ export function drawDue(league) {
 
 /** Hand-entered score: estimate any hits and errors left blank (from the ratings). */
 export function completeEntry(league, match, result) {
-  league = leagueFor(league, findMatch(league, match.id)?.comp);
   if (!result.hits || !result.errors) {
     const est = estimateHitsErrors(league.nations[match.away].rating, league.nations[match.home].rating, result, { neutral: match.neutral, key: match.id });
     if (!result.hits) result.hits = est.hits;
@@ -893,7 +893,6 @@ export function estimateMissingHE(league) {
 }
 
 export function simMatch(league, comp, match) {
-  league = leagueFor(league, comp);
   const A = league.nations[match.away];
   const H = league.nations[match.home];
   const res = simulateGame(league, A.rating, H.rating, { neutral: match.neutral });
@@ -915,7 +914,7 @@ export function simDay(league, day, compId = null) {
     if (c.status !== 'active') continue;
     for (const m of c.matches.slice()) {
       if (m.result || m.day !== day) continue;
-      if (pause && !isYouth(c) && isManagedMatch(league, m)) {
+      if (pause && isManagedMatch(league, m)) {
         pending.push(m.id);
         continue;
       }
@@ -940,10 +939,6 @@ export function simulate(league, scope, compId = null, { askHosts = false } = {}
     for (const x of hostDecisions(league).filter(x => x.by <= d)) {
       if (askHosts && (!compId || compId === x.qual)) return { played, decision: x, day: d };
       setConfedHost(league, x.cf, x.year, 'auto');
-    }
-    for (const x of youthHostDecisions(league).filter(x => x.by <= d)) {
-      if (askHosts && (!compId || compId === x.comp)) return { played, decision: x, day: d };
-      setYouthHost(league, x.comp, 'auto');
     }
     const r = simDay(league, d, compId);
     played += r.played;
@@ -1176,10 +1171,8 @@ export function advanceYear(league) {
   // Unplayed friendlies are dropped.
   const fr = findCompetition(league, `${y}-FR`);
   if (fr) fr.matches = fr.matches.filter(m => m.result);
-  developYouth(league); // youth groups age up and feed the senior ceiling before seniors develop
   if (league.settings.yearlyDevelopment) developNations(league);
   snapshotRankings(league, `${y} end`);
-  youthYearEnd(league, `${y} end`);
   league.year = y + 1;
   refreshAllPoints(league);
   generateYear(league);
@@ -1263,7 +1256,6 @@ export function addNation(league, { code, name, confed, overall: ovr, colors, ci
   const style = ['h', colors?.[0] || '#555b66', colors?.[1] || '#ffffff', colors?.[2] || null, city || name];
   const n = (league.nations[code] = makeNation(league, { code, name, confed, ovr, style }));
   joinAtBase(league, n);
-  if (league.youth) ensureYouth(league); // and its U18 / U15 teams
   league.nations[code].rating = { off: ovr, pit: ovr, def: ovr };
   league.nations[code].ratingStart = { off: ovr, pit: ovr, def: ovr };
   if (tz) league.nations[code].tz = tz;
